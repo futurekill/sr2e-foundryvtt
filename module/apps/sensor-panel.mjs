@@ -6,7 +6,7 @@
  */
 import { gmCall } from "../vehicle-play.mjs";
 import { transmitters, txFlux, componentsOf, lockOn, ewTermOf, edRuleOn, promptSensorTest, toggleEw, boostContext,
-  hasSensors, BUILTIN, portsOf } from "../vehicle-sensors.mjs";
+  hasSensors, BUILTIN, portsOf, footprintOf } from "../vehicle-sensors.mjs";
 import { boostProblems } from "../rules/vehicle-sensor-rules.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
@@ -25,7 +25,8 @@ export class SensorPanel extends HandlebarsApplicationMixin(ApplicationV2) {
     window: { title: "Sensors", icon: "fas fa-satellite-dish", resizable: true },
     position: { width: 620, height: 640 },
     actions: { test: SensorPanel.#test, toggle: SensorPanel.#toggle, condition: SensorPanel.#condition, boosts: SensorPanel.#boosts,
-      clear: SensorPanel.#clear, upgrade: SensorPanel.#upgrade, port: SensorPanel.#port, indirect: SensorPanel.#indirect }
+      clear: SensorPanel.#clear, upgrade: SensorPanel.#upgrade, port: SensorPanel.#port, indirect: SensorPanel.#indirect,
+      footprint: SensorPanel.#footprint, footprintClear: SensorPanel.#footprintClear }
   };
   static PARTS = { body: { template: "systems/sr2e/templates/apps/sensor-panel.hbs", scrollable: [".sensor-body"] } };
 
@@ -77,7 +78,9 @@ export class SensorPanel extends HandlebarsApplicationMixin(ApplicationV2) {
       if (target) { const ew = ewTermOf(v, target); if (ew.total) affecting.push({ name: target.name, ecm: ew.ecm, ed: gm ? ew.ed : null }); }
     }
     const storage = v.items.filter(i => /memory|computer|recorder|remote.control/i.test(i.name)).map(i => i.name);
-    return { gm, owner, rows, hasSensors: hasSensors(v), components: comp ? comp.components.map(k => COMPONENT_LABEL[k] ?? k) : [],
+    const fp = footprintOf(v);
+    return { footprint: fp ? { ...fp, flux: Math.round(fp.flux * 10) / 10, liveSum: Math.round(fp.liveSum * 10) / 10, reduced: fp.ops.length > 0 } : null,
+      gm, owner, rows, hasSensors: hasSensors(v), components: comp ? comp.components.map(k => COMPONENT_LABEL[k] ?? k) : [],
       magnification: comp?.magnification ?? 0, rating: v.system.effective?.sensor ?? v.system.sensor ?? 0,
       footage: { possible: (v.system.effective?.sensor ?? 0) >= 1, storage, enlarge: (v.system.effective?.sensor ?? 0) * 20 },
       locks, affecting, boostIssues, edRule: edRuleOn(), builtin: rows.some(r => r.id === BUILTIN),
@@ -85,6 +88,19 @@ export class SensorPanel extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   static #test() { return promptSensorTest(this.vehicle); }
+  /** Reducing Footprint (R2 p.87; 6b.1): the rigger's Electronic Warfare Test (+ Task Pool) vs Footprint + 4 (+2 per attempt). */
+  static async #footprint() {
+    const v = this.vehicle, fp = footprintOf(v);
+    const { controllerOf } = await import("../vehicle-play.mjs"), EWX = await import("../ew.mjs"), A = await import("../rules/vehicle-advanced-rules.mjs");
+    const op = controllerOf(v);
+    if (!fp) return;
+    if (!op) return warn(`${v.name} has no rigger at the controls`);
+    const tn = A.footprintReduceTn(fp.rating, fp.attempts);
+    const id = await EWX.rollEwCard(op, { kind: "footprint", dice: EWX.ewMaxDice(op), tn, label: `Reduce ${v.name}'s Footprint (Electronic Warfare vs ${tn}, Rigger 2 p.87)`,
+      extra: { vehicle: v.uuid, attempt: fp.attempts, liveSum: fp.liveSum } });
+    if (id) return gmCall("footprintReduce", { vehicleUuid: v.uuid, messageId: id }).catch(warn);
+  }
+  static #footprintClear() { return gmCall("footprintClear", { vehicleUuid: this.vehicle.uuid }).catch(warn); }
   static async #indirect() { return (await import("../vehicle-indirect.mjs")).promptIndirectFire(this.vehicle); }
   static #toggle(_e, el) { return toggleEw(this.vehicle, el.dataset.device, el.dataset.on === "1"); }
   static #condition(_e, el) {

@@ -6,6 +6,12 @@
     <button type="button" data-action="upgrade" title="Add or upgrade a sensor component (p.27)"><i class="fas fa-wrench"></i> Upgrade components</button>
   </div>
   {{#if boostIssues.length}}<p class="notification warning">Flux boosts ignored: {{#each boostIssues}}{{this}}; {{/each}}</p>{{/if}}
+  {{#if footprint}}
+  <p title="Total Flux of the active radios, RC decks, sensors and ECM ÷ 10, rounded: subtracted from the TN of tests against this vehicle's Signature (Rigger 2 p.87)">
+    <strong>Footprint {{footprint.rating}}</strong> — total Flux {{footprint.flux}}{{#if footprint.reduced}} (live {{footprint.liveSum}}, reduced){{/if}}
+    <button type="button" data-action="footprint" title="Complex Action: Electronic Warfare Test vs Footprint + 4, +2 per later attempt; each success −1 Flux, all 1s doubles it (p.87)">Reduce Footprint</button>
+    {{#if gm}}{{#if footprint.reduced}}<button type="button" data-action="footprintClear" title="GM: the reductions end (they last until you clear them)">Clear reduction</button>{{/if}}{{/if}}</p>
+  {{/if}}
 
   <h3>Transmitters (Flux and range, p.30–31)</h3>
   {{#each rows}}

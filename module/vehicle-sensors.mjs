@@ -16,6 +16,7 @@
  *   - The Sensor Test (Sensor Rating dice, no pools) is reserved, rolled and recorded by the GM in ONE queue step for
  *     the controlling player, idempotent by the caller's event id.
  */
+import { FOOTPRINT_KINDS, footprintFlux, footprintRating } from "./rules/vehicle-advanced-rules.mjs";
 import { gmCall, gmOp, controllerOf, followId } from "./vehicle-play.mjs";
 import { itemOperable, operableRating } from "./rules/vehicle-subsystem-rules.mjs";
 import { enqueueAttack } from "./engagement.mjs";
@@ -288,7 +289,21 @@ function jammersCovering(observer) {
 export function ewTermOf(observer, target) {
   const ecm = jammersCovering(observer).map(({ jammer }) => jamOn(jammer, observer) ?? 0);
   const ed = target?.type === "vehicle" ? edOn(target, observer) ?? 0 : 0;
-  return { ecm: maxEffect(ecm), ed, total: maxEffect(ecm) + ed };
+  // Footprint (optional, R2 p.87; 6b.1): the target's transmitters make it easier to find — off the TN.
+  const footprint = footprintOf(target)?.rating ?? 0;
+  return { ecm: maxEffect(ecm), ed, footprint, total: maxEffect(ecm) + ed - footprint };
+}
+
+/**
+ * A vehicle's Footprint (6b.1, R2 p.87) while the option is on: the LIVE Flux of its active radios, RC decks, sensors
+ * and ECM, the earned reductions (`flags.sr2e.footprint.ops`) applied in order, ÷ 10 rounded. Null when off.
+ */
+export function footprintOf(vehicle) {
+  if (vehicle?.type !== "vehicle" || !r2Option("r2Footprint")) return null;
+  const liveSum = transmitters(vehicle).filter(t => t.on && FOOTPRINT_KINDS.includes(t.kind)).reduce((n, t) => n + (txFlux(vehicle, t)?.flux ?? 0), 0);
+  const st = vehicle.getFlag("sr2e", "footprint") ?? {};
+  const flux = footprintFlux(liveSum, st.ops ?? []);
+  return { liveSum, flux, rating: footprintRating(flux), attempts: Number(st.attempts) || 0, ops: st.ops ?? [] };
 }
 
 /* ── GM: rolling ECM / ECCM / ED / ECD as needed (p.31–32) ────────────────────────────────────────────────── */

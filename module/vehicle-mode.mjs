@@ -16,6 +16,7 @@ export const R2_OPTIONS = {
   r2FlightFuel: { name: "Rigger 2: aircraft maneuver fuel", hint: "Optional rule (Rigger 2 p.82): STOL, VSTOL and VTOL takeoffs and landings use fuel by the Flight Maneuvers Table." },
   r2Subsystems: { name: "Rigger 2: subsystem damage", hint: "Optional rule (Rigger 2 p.85–87): Moderate or worse damage from one source may damage the vehicle's subsystems (electronics, controls, accessories, weapons, engine, chassis)." },
   r2FuelGrades: { name: "Rigger 2: fuel grades", hint: "Optional rule (Rigger 2 p.83): cheap, premium or custom fuel changes a vehicle's Acceleration, Economy and Maintenance." },
+  r2Footprint: { name: "Rigger 2: Footprint", hint: "Optional rule (Rigger 2 p.87–88): a vehicle's transmitters (radios, RC decks, sensors, ECM) make it easier to target: total Flux ÷ 10 comes off the TN of tests against its Signature; a rigger can reduce it with Electronic Warfare Tests." },
   r2QualityFactors: { name: "Rigger 2: Quality Factors", hint: "Optional rule (Rigger 2 p.84–85): vehicle Quality Factors in design, with their Maintenance, Stress, Build/Repair and collision effects and a prototype's hidden Stress." }
 };
 /** The vehicle's Quality Factor effects (6a.3) while the option is on; neutral otherwise (saved designs stay valid). */

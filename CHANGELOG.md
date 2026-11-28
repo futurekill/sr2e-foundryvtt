@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Added — Rigger 2 advanced options, Part 6b (R2 p.87–90; docs/PLAN-vehicles-phase2.md)
+- **Footprint** (setting "Rigger 2: Footprint", p.87–88): a vehicle's active radios, RC decks, sensors and ECM
+  (total Flux ÷ 10, rounded) come off the TN of Sensor Tests and sensor-enhanced gunnery against its Signature. The
+  sensor panel shows it and offers **Reduce Footprint** (Electronic Warfare Test vs Footprint + 4, +2 per later
+  attempt; each success −1 Flux, all 1s doubles it). Reductions apply to the LIVE transmitters and last until the GM
+  clears them (ruling R6-6).
+
 ## 0.174.0 — 2026-11-27
 
 ### Added — the security rigger (Rigger 2 p.77–80; Part 5d, docs/PLAN-vehicles-phase2.md)

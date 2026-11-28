@@ -20398,6 +20398,43 @@ function stubWorldSettings(keys) {
         });
       });
 
+      describe("Footprint (Part 6b.1, R2 p.87–88)", function () {
+        it("live transmitter Flux ÷ 10 off the Signature TN; reductions persist on the live sum; a stale card doesn't count; the GM clears", async function () {
+          this.timeout(30000);
+          const S = await import("../vehicle-sensors.mjs");
+          const withFaces = async (faces, fn) => { const o = CONFIG.Dice.randomUniform, q = [...faces]; CONFIG.Dice.randomUniform = () => q.length ? (6.5 - q.shift()) / 6 : o(); try { return await fn(); } finally { CONFIG.Dice.randomUniform = o; } };
+          assert.isNull(S.footprintOf(await mk("Quench FP Off", {})), "off: no Footprint");
+          ON.add("r2Footprint");
+          try {
+            const V = await mk("Quench FP Van", { signature: 4 });
+            await V.createEmbeddedDocuments("Item", [{ name: "Quench FP Deck", type: "gear", system: { rating: 4 }, flags: { sr2e: { rule: "rc-deck" } } },
+              { name: "Quench FP Radio", type: "gear", system: { rating: 6 }, flags: { sr2e: { rule: "radio" } } }]);
+            const fp = S.footprintOf(V);
+            assert.isAbove(fp.liveSum, 0, "the deck and radio radiate");
+            assert.equal(fp.rating, Math.round(fp.liveSum / 10));
+            const O = await mk("Quench FP Observer", {});
+            assert.equal(S.ewTermOf(O, V).footprint, fp.rating, "off the TN against its Signature");
+            const pc = await Actor.create({ name: "Quench FP Rigger", type: "character", system: { rigging: true, vehicleControlRig: 1 } }); made.push(pc);
+            await pc.createEmbeddedDocuments("Item", [{ name: "Electronics", type: "skill", system: { rating: 5, category: "active" } }]);
+            await pc.update({ "system.linkedVehicles": [V.uuid] });
+            await call("control", { characterUuid: pc.uuid, vehicleUuid: V.uuid, on: true });
+            const card = (attempt, liveSum, faces) => withFaces(faces, () => pc.rollSuccessTest(5, 5 + 2 * attempt, { label: "Quench FP",
+              flags: { sr2e: { ew: { kind: "footprint", vehicle: V.uuid, attempt, liveSum } } } })).then(r => r.testMessageId);
+            let err = null;
+            try { await call("footprintReduce", { vehicleUuid: V.uuid, messageId: await card(0, fp.liveSum + 1, [1, 1, 1, 1, 1]) }); } catch (e) { err = e.message; }
+            assert.match(err ?? "", /not counted/, "rolled for other transmitters: not counted");
+            // Footprint 1: TN 5, two successes.
+            const r1 = await call("footprintReduce", { vehicleUuid: V.uuid, messageId: await card(0, fp.liveSum, [5, 5, 1, 1, 1]) });
+            assert.equal(r1.flux, fp.liveSum - 2, "two successes: −2 Flux");
+            assert.equal(r1.attempts, 1);
+            const r2 = await call("footprintReduce", { vehicleUuid: V.uuid, messageId: await card(1, fp.liveSum, [1, 1, 1, 1, 1]) });
+            assert.equal(r2.flux, (fp.liveSum - 2) * 2, "all 1s doubles the total Flux");
+            await call("footprintClear", { vehicleUuid: V.uuid });
+            assert.equal(S.footprintOf(V).flux, fp.liveSum, "cleared");
+          } finally { ON.delete("r2Footprint"); }
+        });
+      });
+
       describe("The security rigger (Part 5d-1, R2 p.77–80)", function () {
         it("a CCSS: assuming the body is Karma Pool only; Control a Room within the limits returns the pools; hardwired against EW", async function () {
           this.timeout(30000);

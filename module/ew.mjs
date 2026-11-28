@@ -330,7 +330,50 @@ async function rcombatEnd(ccss, winnerSide, why) {
 /** A combatant out of the fight: Stun or Physical monitor full. */
 const passedOut = (a) => { const cm = a?.system?.conditionMonitor; return !!cm && ((cm.stun?.value ?? 0) >= (cm.stun?.max ?? 10) || (cm.physical?.value ?? 0) >= (cm.physical?.max ?? 10)); };
 
+/* ── Footprint (Rigger 2 p.87–88; plan 6b.1, optional) ─────────────────────────────────────────────────────── */
+
+/** Who may reduce a vehicle's Footprint: its controller (the rigger), else its owner; the GM always. */
+async function footprintOperator(vehicle) {
+  const { controllerOf } = await import("./vehicle-play.mjs");
+  return controllerOf(vehicle) ?? null;
+}
+
 export function registerEw() {
+  // 6b.1: Reducing Footprint (Complex Action) — an Electronic Warfare Test vs Footprint + 4, +2 per later attempt.
+  gmOp("footprintReduce", ({ vehicleUuid, messageId }, user) => RC.rcQueue(async () => {
+    const S = await import("./vehicle-sensors.mjs"), A = await import("./rules/vehicle-advanced-rules.mjs");
+    const vehicle = fromUuidSync(vehicleUuid), fp = S.footprintOf(vehicle);
+    if (!fp) throw new Error("Footprint is an optional rule (Rigger 2 p.87): turn it on in the system settings");
+    const op = await footprintOperator(vehicle);
+    if (!op) throw new Error(`${vehicle.name} has no rigger at the controls`);
+    if (!user.isGM && !op.testUserPermission(user, "OWNER")) throw new Error("only the vehicle's rigger reduces its Footprint");
+    const st = foundry.utils.deepClone(vehicle.getFlag("sr2e", "footprint") ?? {});
+    const msg = game.messages.get(messageId), test = msg?.flags?.sr2e?.test, ew = msg?.flags?.sr2e?.ew;
+    // The card: this vehicle, this attempt, the transmitters as they were (a change since → not counted).
+    if (!test || ew?.kind !== "footprint" || test.actorUuid !== op.uuid || ew.vehicle !== vehicle.uuid || num(ew.attempt) !== num(st.attempts)
+      || num(ew.liveSum) !== fp.liveSum) throw new Error("that card wasn't rolled for this vehicle's Footprint as it is now: not counted");
+    if ((st.used ?? []).includes(messageId)) throw new Error("that card has already been applied");
+    const tn = A.footprintReduceTn(fp.rating, num(st.attempts));
+    onlySources(test, ["base", "pool:task", "threat"]);
+    const own = (test.dice ?? []).filter(d => d.sourceKey === "base").length, task = (test.dice ?? []).filter(d => d.sourceKey === "pool:task").length;
+    if (own > ewMaxDice(op) || task > taskCap(op) || num(test.baseTn) < tn) throw new Error(`that card wasn't rolled as the rules say: at most ${ewMaxDice(op)} dice (+ Task Pool) vs TN ${tn}`);
+    const allOnes = (test.dice ?? []).length > 0 && test.dice.every(d => num(d.total) === 1);
+    const successes = await successesOf(test);
+    const add = A.footprintOp({ successes, allOnes });
+    const ops = [...(st.ops ?? []), ...(add ? [{ ...add, card: messageId }] : [])];
+    await vehicle.update({ "flags.sr2e.footprint": { attempts: num(st.attempts) + 1, ops, used: [...(st.used ?? []), messageId] } });
+    const after = S.footprintOf(fromUuidSync(vehicleUuid));
+    await card(`${esc(op.name)} works on ${esc(vehicle.name)}'s Footprint: ${allOnes ? "<strong>all 1s — the total Flux doubles</strong>" : `${successes} success${successes === 1 ? "" : "es"}, −${successes} Flux`}; Footprint now ${after?.rating ?? 0} (Rigger 2 p.87).`, op);
+    return after;
+  }));
+  // 6b.1: the reductions last until the GM clears them (user ruling R6-6).
+  gmOp("footprintClear", ({ vehicleUuid }, user) => RC.rcQueue(async () => {
+    if (!user.isGM) throw new Error("the GM clears a Footprint reduction");
+    const vehicle = fromUuidSync(vehicleUuid);
+    await vehicle.update({ "flags.sr2e.footprint": { attempts: 0, ops: [], used: [] } });
+    return { ok: true };
+  }));
+
   // 5d: an access step (p.80) — the intruder's card vs the system's Technical Rating, the Vigilance count to pass.
   gmOp("ccssAccess", ({ intruderDeckUuid, ccssUuid, step, messageId }, user) => RC.rcQueue(async () => {
     const { deck: intruder, op, decker } = loadIntruder(intruderDeckUuid, user), ccss = fromUuidSync(ccssUuid);
