@@ -7,6 +7,7 @@ import * as RCX from "../rc-net.mjs";
 import { netOf, rc, vKey, deckFlux, droneModeOf, primaryOf, rigEligible, ivisBalance, hasIvisMaster, ivisPaths, nmpDice } from "../rc-net.mjs";
 import { deckLimits, SKILL_SUCCESS_TABLE, comprehensionTest, groupPilot, ivisSplit, ccssMode, ccssComponentRefusal, ccssPerceptionTn, vigilanceCount, ccssNextStep, ccssEncrypted } from "../rules/drone-rules.mjs";
 import { RL } from "../util/roll-label.mjs";
+import { r2Option } from "../vehicle-mode.mjs";
 import { fluxRange } from "../rules/vehicle-sensor-rules.mjs";
 import * as EWX from "../ew.mjs";
 import * as EWC from "../ew-contest.mjs";
@@ -324,17 +325,21 @@ export class DeckPanel extends HandlebarsApplicationMixin(ApplicationV2) {
   static async #ewMiji(_e, el) {
     const target = fromUuidSync(el.dataset.uuid), rec = EWX.interceptOf(this.deck, target), op = this.#op;
     if (!op || !rec?.channels?.length) return warn("intercept a channel first");
+    // Multiple-channel MIJI (optional p.90): every combination of the intercepted channels one type can hit, +3 TN per extra.
+    const multi = r2Option("r2MultiChannelMiji");
+    const sets = (chs) => multi ? chs.reduce((acc, c) => acc.concat(acc.map(a => [...a, c])), [[]]).filter(a => a.length) : chs.map(c => [c]);
     const opts = Object.entries(EW.OP_CHANNELS).filter(([k]) => k !== "interference")
-      .flatMap(([k, chs]) => chs.filter(c => rec.channels.includes(c)).map(c => `<option value="${k}:${c}">${k} — ${c}</option>`)).join("");
+      .flatMap(([k, chs]) => sets(chs.filter(c => rec.channels.includes(c)))
+        .map(a => `<option value="${k}:${a.join(",")}">${k} — ${a.join(" + ")}${a.length > 1 ? ` (+${3 * (a.length - 1)} TN)` : ""}</option>`)).join("");
     const pick = await foundry.applications.api.DialogV2.prompt({ window: { title: "MIJI attack" },
       content: `<p>Complex Action (Rigger 2 p.69–72): an opposed test — your device's Flux vs their deck rating; they resist with their deck's Flux.</p><select name="x">${opts}</select>`,
       ok: { label: "Start", callback: (_e2, b) => b.form.elements.x.value }, rejectClose: false }).catch(() => null);
     if (!pick) return;
-    const [kind, channel] = pick.split(":");
+    const [kind, list] = pick.split(":"), channels = list.split(","), channel = channels.join(" + ");
     try {
-      const { aid } = await rc("ewMijiStart", { op: kind, intruderDeckUuid: this.deck.uuid, targetDeckUuid: target.uuid, channel });
+      const { aid } = await rc("ewMijiStart", { op: kind, intruderDeckUuid: this.deck.uuid, targetDeckUuid: target.uuid, channels });
       const x = netOf(target).ew[aid];
-      const id = await EWX.rollEwCard(op, { kind: "miji", dice: x.intruderFlux, tn: x.tns.intruder, label: `${kind} — ${target.parent?.name}'s ${channel} channel (Rigger 2 p.70–72)`,
+      const id = await EWX.rollEwCard(op, { kind: "miji", dice: x.intruderFlux, tn: x.tns.intruder, label: `${kind}${x.hotMike ? " (hot mike)" : ""} — ${target.parent?.name}'s ${channel} channel${channels.length > 1 ? "s" : ""} (Rigger 2 p.70–72${channels.length > 1 || x.hotMike ? ", 90" : ""})`,
         extra: { aid, side: "intruder" } });
       if (id) await rc("ewMijiRoll", { targetDeckUuid: target.uuid, aid, side: "intruder", messageId: id });
     } catch (err) { warn(err); }

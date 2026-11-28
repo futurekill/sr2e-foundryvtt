@@ -41,6 +41,9 @@ describe("MIJI (p.69–72)", () => {
   it("intruder vs deck rating + alert; defender vs protocol emulation, or ECM for jamming", () => {
     expect(mijiTns({ op: "meaconing", targetDeckRating: 4, alert: 1, protocolEmulation: 5, ecm: 3 })).toEqual({ intruder: 6, defender: 5 });
     expect(mijiTns({ op: "jamming", targetDeckRating: 4, protocolEmulation: 5, ecm: 3 })).toEqual({ intruder: 4, defender: 3 });
+    // Rigger 2 p.90 options: +3 per extra channel, +2 hot mike.
+    expect(mijiTns({ op: "meaconing", targetDeckRating: 4, protocolEmulation: 5, channels: 2 })).toEqual({ intruder: 7, defender: 5 });
+    expect(mijiTns({ op: "jamming", targetDeckRating: 4, ecm: 6, channels: 3, hotMike: true })).toEqual({ intruder: 12, defender: 6 });
   });
   it("net successes; a tie or a defender win is 0", () => {
     expect(mijiNet(4, 1)).toBe(3);

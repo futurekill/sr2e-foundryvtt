@@ -20435,6 +20435,54 @@ function stubWorldSettings(keys) {
         });
       });
 
+      describe("Advanced electronic warfare (Part 6b.7, R2 p.90)", function () {
+        it("hot mike jams with the deck (+2 TN) only with the option; one MIJI test on two channels at +3 lands on both", async function () {
+          this.timeout(40000);
+          const RCN = await import("../rc-net.mjs"), EWX = await import("../ew.mjs");
+          const sk = [{ name: "Electronics", type: "skill", system: { rating: 5, category: "active", concentration: { name: "Control Systems", rating: 6 } } }];
+          const A = await Actor.create({ name: "Quench 6b7 Target", type: "character" }); made.push(A);
+          const B = await Actor.create({ name: "Quench 6b7 Intruder", type: "character" }); made.push(B);
+          await A.createEmbeddedDocuments("Item", sk); await B.createEmbeddedDocuments("Item", sk);
+          const mA = await A.createEmbeddedDocuments("Item", [{ name: "Quench 6b7 Target Deck", type: "gear", system: { rating: 1 }, flags: { sr2e: { rule: "rc-deck" } } }]);
+          const mB = await B.createEmbeddedDocuments("Item", [{ name: "Quench 6b7 Intruder Deck", type: "gear", system: { rating: 3 }, flags: { sr2e: { rule: "rc-deck" } } },
+            { name: "Quench 6b7 PE", type: "gear", system: { rating: 3 }, flags: { sr2e: { rule: "protocol-emulation" } } }]);
+          const dA = mA.find(i => i.flags.sr2e.rule === "rc-deck"), dB = mB.find(i => i.flags.sr2e.rule === "rc-deck");
+          await call("rcConnect", { deckUuid: dA.uuid, operatorUuid: A.uuid });
+          await call("rcConnect", { deckUuid: dB.uuid, operatorUuid: B.uuid });
+          const orig = CONFIG.Dice.randomUniform; CONFIG.Dice.randomUniform = () => 0.2;   // every die a 5
+          const roll = (actor, kind, dice, tn, extra = {}) => actor.rollSuccessTest(dice, tn, { label: `Quench ${kind}`, flags: { sr2e: { ew: { kind, ...extra } } } }).then(r => r.testMessageId);
+          try {
+            // Deck rating 3 dice vs 1 + 3 = TN 4 → 3 successes → three named channels.
+            await call("ewIntercept", { intruderDeckUuid: dB.uuid, targetDeckUuid: dA.uuid, messageId: await roll(B, "intercept", 3, 4, { freqGen: 0, target: dA.uuid, named: ["command", "simsense", "system"] }) });
+            const start = (args) => call("ewMijiStart", { intruderDeckUuid: dB.uuid, targetDeckUuid: dA.uuid, ...args });
+            let err = null; try { await start({ op: "jamming", channel: "command" }); } catch (e) { err = e.message; }
+            assert.match(err ?? "", /ECM suite/, "off: jamming needs ECM");
+            err = null; try { await start({ op: "meaconing", channels: ["command", "system"] }); } catch (e) { err = e.message; }
+            assert.match(err ?? "", /optional rule/, "off: one channel per test");
+            ON.add("r2HotMike"); ON.add("r2MultiChannelMiji");
+            const hm = await start({ op: "jamming", channel: "command" });
+            const hx = RCN.netOf(dA).ew[hm.aid];
+            assert.ok(hx.hotMike);
+            assert.equal(hm.tns.intruder, 1 + 2, "+2 TN for hot mike against an RC network");
+            assert.equal(hm.tns.defender, 3, "the deck's rating stands in for the ECM's");
+            assert.equal(hx.intruderFlux, RCN.deckFlux(dB), "the deck's Flux is the jammer's dice");
+            const mm = await start({ op: "meaconing", channels: ["command", "system"] });
+            assert.equal(mm.tns.intruder, 1 + 3, "+3 TN for the second channel");
+            const x = RCN.netOf(dA).ew[mm.aid];
+            await call("ewMijiRoll", { targetDeckUuid: dA.uuid, aid: mm.aid, side: "intruder", messageId: await roll(B, "miji", x.intruderFlux, mm.tns.intruder, { aid: mm.aid, side: "intruder" }) });
+            const before = { command: EWX.channelBoxesOf(RCN.netOf(dA), "command"), system: EWX.channelBoxesOf(RCN.netOf(dA), "system") };
+            const out = await call("ewMijiResolve", { targetDeckUuid: dA.uuid, aid: mm.aid });
+            assert.isAbove(out.boxes, 0);
+            const net = RCN.netOf(dA);
+            assert.isAbove(EWX.channelBoxesOf(net, "command"), before.command, "boxes on the command channel");
+            assert.isAbove(EWX.channelBoxesOf(net, "system"), before.system, "and on the system channel");
+            assert.equal(EWX.channelBoxesOf(net, "simsense"), 0, "not on a channel outside the blitz");
+            err = null; try { await start({ op: "jamming", channels: ["command", "command"] }); } catch (e) { err = e.message; }
+            assert.isNull(err, "a repeated channel counts once");
+          } finally { CONFIG.Dice.randomUniform = orig; ON.delete("r2HotMike"); ON.delete("r2MultiChannelMiji"); }
+        });
+      });
+
       describe("The security rigger (Part 5d-1, R2 p.77–80)", function () {
         it("a CCSS: assuming the body is Karma Pool only; Control a Room within the limits returns the pools; hardwired against EW", async function () {
           this.timeout(30000);

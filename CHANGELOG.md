@@ -8,6 +8,12 @@
   sensor panel shows it and offers **Reduce Footprint** (Electronic Warfare Test vs Footprint + 4, +2 per later
   attempt; each success −1 Flux, all 1s doubles it). Reductions apply to the LIVE transmitters and last until the GM
   clears them (ruling R6-6).
+- **Hot mike jamming** (setting "Rigger 2: hot mike jamming", p.90): a deck with no ECM suite can jam an RC network
+  with the deck itself — the deck's Flux for dice, its rating in place of the ECM's for the defender's TN, +2 to the
+  intruder's TN.
+- **MIJI on multiple channels** (setting "Rigger 2: MIJI on multiple channels", p.90): the deck panel's MIJI dialog
+  offers every combination of intercepted channels; one test (one MIJI type) at +3 TN per extra channel, and the
+  result lands on each channel.
 
 ## 0.174.0 — 2026-11-27
 

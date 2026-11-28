@@ -16,7 +16,7 @@ import { rcRuleOf } from "./rules/drone-rules.mjs";
 import { fluxRange } from "./rules/vehicle-sensor-rules.mjs";
 import { comprehensionTest, SKILL_SUCCESS_TABLE, ccssNextStep, ccssStepOutcome, vigilanceCount, rcombatControlCap, rcombatDamage,
   rcombatOutcome, rcombatSchedule } from "./rules/drone-rules.mjs";
-import { isRigger2 } from "./vehicle-mode.mjs";
+import { isRigger2, r2Option } from "./vehicle-mode.mjs";
 
 const num = (n) => Number(n) || 0;
 const esc = (s) => foundry.utils.escapeHTML(String(s ?? ""));
@@ -605,24 +605,32 @@ export function registerEw() {
   }));
 
   // 5b.2: a MIJI exchange — the intruder opens it; both sides roll; it resolves once both are recorded.
-  gmOp("ewMijiStart", ({ op: kind, intruderDeckUuid, targetDeckUuid, channel }, user) => RC.rcQueue(async () => {
+  gmOp("ewMijiStart", ({ op: kind, intruderDeckUuid, targetDeckUuid, channel, channels }, user) => RC.rcQueue(async () => {
     const { intruder, target, op } = loadPair(intruderDeckUuid, targetDeckUuid, user);
     if (kind === "interference") throw new Error("interference is a contest: use Interfere on the deck panel (Rigger 2 p.72)");
-    if (!EW.OP_CHANNELS[kind]?.includes(channel)) throw new Error(`${kind} can't hit the ${channel} channel (Rigger 2 p.70–72)`);
-    if (!interceptOf(intruder, target)?.channels?.includes(channel)) throw new Error(`intercept its ${channel} channel first (Rigger 2 p.69)`);
+    const chs = [...new Set(Array.isArray(channels) && channels.length ? channels.map(String) : [String(channel)])];
+    if (chs.length > 1 && !r2Option("r2MultiChannelMiji")) throw new Error("MIJI on several channels at once is the optional rule (Rigger 2 p.90)");
+    for (const c of chs) {
+      if (!EW.OP_CHANNELS[kind]?.includes(c)) throw new Error(`${kind} can't hit the ${c} channel (Rigger 2 p.70–72)`);
+      if (!interceptOf(intruder, target)?.channels?.includes(c)) throw new Error(`intercept its ${c} channel first (Rigger 2 p.69)`);
+    }
     const net = RC.freshNet(target);
     if (net.connection?.state !== "connected") throw new Error("that network isn't transmitting");
     const pe = moduleRating(intruder, "protocol-emulation"), ecm = await ecmOf(intruder);
-    if (kind === "jamming" ? !ecm : !pe) throw new Error(kind === "jamming" ? "jamming needs an ECM suite on the deck's vehicle (Rigger 2 p.71)" : "this needs a protocol emulation module on your deck (Rigger 2 p.70)");
-    const tns = EW.mijiTns({ op: kind, targetDeckRating: num(target.system.rating), alert: net.alert, protocolEmulation: pe, ecm });
+    // Hot mike (optional p.90): jamming with the RC deck in lieu of ECM, +2 TN; the deck stands in for the ECM's rating and Flux.
+    const hotMike = kind === "jamming" && !ecm && r2Option("r2HotMike") && num(intruder.system.rating) > 0;
+    if (kind === "jamming" ? !ecm && !hotMike : !pe) throw new Error(kind === "jamming" ? "jamming needs an ECM suite on the deck's vehicle (Rigger 2 p.71)" : "this needs a protocol emulation module on your deck (Rigger 2 p.70)");
+    const jamRating = hotMike ? num(intruder.system.rating) : ecm;
+    const tns = EW.mijiTns({ op: kind, targetDeckRating: num(target.system.rating), alert: net.alert, protocolEmulation: pe, ecm: jamRating, channels: chs.length, hotMike });
     const aid = foundry.utils.randomID(16);
     net.ew ??= {};
-    net.ew[aid] = { op: kind, channel, intruderDeck: intruder.uuid, intruderOp: op.uuid, attackerRating: Math.max(num(intruder.system.rating), ecm),
-      protocolEmulation: pe, freqGen: freqGen(net), stamp: mijiStamp(net, intruder), tns, intruderFlux: kind === "jamming" ? Math.ceil(ecm * 1.5) : RC.deckFlux(intruder),
+    net.ew[aid] = { op: kind, channel: chs[0], channels: chs, hotMike, intruderDeck: intruder.uuid, intruderOp: op.uuid, attackerRating: Math.max(num(intruder.system.rating), ecm),
+      protocolEmulation: pe, freqGen: freqGen(net), stamp: mijiStamp(net, intruder), tns,
+      intruderFlux: kind === "jamming" && !hotMike ? Math.ceil(ecm * 1.5) : RC.deckFlux(intruder),
       defenderFlux: RC.deckFlux(target), state: "open", at: Date.now() };
     await RC.save(target, net);
     const defender = fromUuidSync(net.operator ?? "");
-    await card(`<strong>${esc(kind[0].toUpperCase() + kind.slice(1))}</strong> on ${esc(target.name)}'s ${channel} channel (Rigger 2 p.69–72). Resist: roll the deck's Flux (${RC.deckFlux(target)}) vs TN ${tns.defender}, + Task Pool.
+    await card(`<strong>${esc(kind[0].toUpperCase() + kind.slice(1))}</strong>${hotMike ? " (hot mike)" : ""} on ${esc(target.name)}'s ${chs.join(" + ")} channel${chs.length > 1 ? "s" : ""} (Rigger 2 p.69–72${chs.length > 1 || hotMike ? ", 90" : ""}). Resist: roll the deck's Flux (${RC.deckFlux(target)}) vs TN ${tns.defender}, + Task Pool.
       <div class="sr2e-karma-actions"><button type="button" class="sr2e-resist-btn sr2e-ew-resist">Resist</button></div>`, defender,
       { flags: { sr2e: { ewResist: { targetDeckUuid: target.uuid, aid } } } });
     return { aid, tns };
@@ -777,40 +785,47 @@ async function settleMiji(target, net, aid) {
   const x = net.ew[aid];
   if (!x.intruder || !x.defender) { await RC.save(target, net); return null; }
   if (num(x.freqGen) !== freqGen(net) || !stampOk(net, x)) { x.state = "void"; await RC.save(target, net); return { void: true }; }
-  const m = (net.monitors ??= {})[x.channel] ??= { entries: {} };
-  const before = EW.channelBoxes(m);
-  const boxes = EW.appliedBoxes(m, EW.mijiNet(x.intruder.successes, x.defender.successes));
-  if (boxes > 0) m.entries[aid] = { op: x.op, attackerKey: x.intruderDeck, attackerRating: x.attackerRating, boxes, at: Date.now() };
-  if (boxes > 0 && x.op === "intrusion") (net.bogus ??= {})[aid] = { channel: x.channel, net: boxes, cancelled: 0, attackerKey: x.intruderDeck,
-    protocolEmulation: x.protocolEmulation, at: Date.now() };
-  x.state = "done"; x.boxes = boxes;
-  // Only THIS exchange taking the channel from below 10 to 10 fills it (c5b1 r1 #1): a zero-box result on an already
-  // full channel takes nothing from the intruder who filled it.
-  const full = boxes > 0 && before < EW.SIGNAL_BOXES && EW.channelBoxes(m) >= EW.SIGNAL_BOXES;
-  let dumpOf = null;
-  if (full) {
-    (net.carriers ??= {})[x.channel] = "lost";
-    // Meaconing or intrusion that fills the channel hands its operations to the intruder (p.70; 5b.0). Jamming's own
-    // 10-box effects stand instead (specific over general).
-    if (x.op === "meaconing" || x.op === "intrusion")
-      (net.channelAuthority ??= {})[x.channel] = { deckUuid: x.intruderDeck, operator: x.intruderOp, eventId: aid, freqGen: freqGen(net),
-        connGen: num(x.stamp?.iconn), at: Date.now() };
-    const operator = fromUuidSync(net.operator ?? "");
-    if (x.channel === "simsense" && net.primary && operator) {
-      const { pendDump } = await import("./rig-dump.mjs");
-      dumpOf = { operator, eid: await pendDump(operator, { cause: "simsense-lost", deck: target }) };
-      net.primary = null;
+  // Multiple-channel MIJI (optional p.90): the one result lands on every channel of the blitz.
+  const chs = x.channels?.length ? x.channels : [x.channel], netHits = EW.mijiNet(x.intruder.successes, x.defender.successes), lines = [];
+  let dumpOf = null, anyBoxes = 0, anyFull = false;
+  for (const [i, ch] of chs.entries()) {
+    const m = (net.monitors ??= {})[ch] ??= { entries: {} };
+    const before = EW.channelBoxes(m);
+    const boxes = EW.appliedBoxes(m, netHits);
+    if (boxes > 0) m.entries[aid] = { op: x.op, attackerKey: x.intruderDeck, attackerRating: x.attackerRating, boxes, at: Date.now() };
+    if (boxes > 0 && x.op === "intrusion") (net.bogus ??= {})[i ? `${aid}-${ch}` : aid] = { channel: ch, net: boxes, cancelled: 0,
+      attackerKey: x.intruderDeck, protocolEmulation: x.protocolEmulation, at: Date.now() };
+    // Only THIS exchange taking the channel from below 10 to 10 fills it (c5b1 r1 #1): a zero-box result on an already
+    // full channel takes nothing from the intruder who filled it.
+    const full = boxes > 0 && before < EW.SIGNAL_BOXES && EW.channelBoxes(m) >= EW.SIGNAL_BOXES;
+    let dumped = false;
+    if (full) {
+      (net.carriers ??= {})[ch] = "lost";
+      // Meaconing or intrusion that fills the channel hands its operations to the intruder (p.70; 5b.0). Jamming's own
+      // 10-box effects stand instead (specific over general).
+      if (x.op === "meaconing" || x.op === "intrusion")
+        (net.channelAuthority ??= {})[ch] = { deckUuid: x.intruderDeck, operator: x.intruderOp, eventId: aid, freqGen: freqGen(net),
+          connGen: num(x.stamp?.iconn), at: Date.now() };
+      const operator = fromUuidSync(net.operator ?? "");
+      if (ch === "simsense" && net.primary && operator) {
+        const { pendDump } = await import("./rig-dump.mjs");
+        dumpOf = { operator, eid: await pendDump(operator, { cause: "simsense-lost", deck: target }) };
+        net.primary = null; dumped = true;
+      }
     }
+    anyBoxes = Math.max(anyBoxes, boxes); anyFull ||= full;
+    lines.push(`${chs.length > 1 ? `${ch}: ` : ""}${boxes ? `${boxes} box${boxes === 1 ? "" : "es"} (${EW.channelBoxes(m)}/10)` : "no effect"}${full ? `; the ${ch} carrier is LOST${dumped ? " and the jumped-in rigger is dumped" : ""}` : ""}`);
   }
+  x.state = "done"; x.boxes = anyBoxes;
   await RC.save(target, net);
   if (dumpOf) {
     const { reconcileDumps } = await import("./rig-dump.mjs");
     await dumpOf.operator.update({ [`flags.sr2e.rigDumps.${dumpOf.eid}.state`]: "open" });
     await reconcileDumps(dumpOf.operator);
   }
-  await card(`${esc(x.op[0].toUpperCase() + x.op.slice(1))} on ${esc(target.name)}'s ${x.channel} channel: ${x.intruder.successes} vs ${x.defender.successes} — ${boxes ? `${boxes} box${boxes === 1 ? "" : "es"} (${EW.channelBoxes(m)}/10)` : "no effect"}${full ? `; the ${x.channel} carrier is LOST${dumpOf ? " and the jumped-in rigger is dumped" : ""}` : ""}.`,
+  await card(`${esc(x.op[0].toUpperCase() + x.op.slice(1))} on ${esc(target.name)}'s ${chs.join(" + ")} channel${chs.length > 1 ? "s" : ""}: ${x.intruder.successes} vs ${x.defender.successes} — ${lines.join(" · ")}.`,
     fromUuidSync(net.operator ?? ""));
-  return { boxes, full };
+  return { boxes: anyBoxes, full: anyFull };
 }
 
 /* ── Client: roll a step's card, then send it ────────────────────────────────────────────────────────────────── */
@@ -841,7 +856,7 @@ export function bindEwCard(message, html) {
       const op = fromUuidSync(RC.netOf(target)?.operator ?? "");
       if (!x || x.state !== "open" || x.defender) return ui.notifications.info("That exchange is already settled.");
       if (!op?.isOwner) return ui.notifications.warn("Only the network's operator resists.");
-      const id = await rollEwCard(op, { kind: "miji", dice: x.defenderFlux, tn: x.tns.defender, label: `Resist ${x.op} (${x.channel}; Rigger 2 p.70–72)`,
+      const id = await rollEwCard(op, { kind: "miji", dice: x.defenderFlux, tn: x.tns.defender, label: `Resist ${x.op} (${(x.channels ?? [x.channel]).join(" + ")}; Rigger 2 p.70–72)`,
         extra: { aid: r.aid, side: "defender" } });
       if (id) await gmCall("ewMijiRoll", { targetDeckUuid: target.uuid, aid: r.aid, side: "defender", messageId: id });
     } catch (err) { ui.notifications.warn(err.message); }

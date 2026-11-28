@@ -56,8 +56,10 @@ export const decryptOk = (successes, deckRating) => (Number(successes) || 0) > M
  * rating + 2 per alert; the target rigger rolls their deck's Flux vs the intruder's protocol emulation rating
  * (meaconing, intrusion, interference) or ECM rating (jamming).
  */
-export function mijiTns({ op, targetDeckRating = 0, alert = 0, protocolEmulation = 0, ecm = 0 } = {}) {
-  return { intruder: (Number(targetDeckRating) || 0) + 2 * Math.max(0, Number(alert) || 0),
+export function mijiTns({ op, targetDeckRating = 0, alert = 0, protocolEmulation = 0, ecm = 0, channels = 1, hotMike = false } = {}) {
+  // Optional p.90: +3 per channel past the first (multiple-channel MIJI); +2 for "hot mike" jamming of an RC network.
+  return { intruder: (Number(targetDeckRating) || 0) + 2 * Math.max(0, Number(alert) || 0) + 3 * Math.max(0, (Number(channels) || 1) - 1)
+      + (hotMike ? 2 : 0),
     defender: op === "jamming" ? (Number(ecm) || 0) : (Number(protocolEmulation) || 0) };
 }
 
