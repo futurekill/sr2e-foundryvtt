@@ -119,3 +119,13 @@ Fixed at the root rather than patched again:
 - Lock-break attempts and the broken-lock record now live on the COMBAT (`flags.sr2e.lockBreaks.<launch>.<n>`, `flags.sr2e.lockBroken.<launch>`), written only in its round queue: the attempt and the one-per-turn check are one document, so no slot can disagree with an attempt (the separate `hideTurns` slot is gone). Phase 0 reads the Combat's record; the launch's `lost` state follows it and is retried by Phase 0 if that write fails.
 - Barrage: `barrageResumable` = the SAME recorded ECM, still on, same generation; resume requires it and Stop is refused only while it holds. The Sensors panel shows Stop for an unfinished barrage that can't resume.
 Quench r2-advanced 41/41 (stuck-barrage Stop test added); Vitest 1927.
+
+## Round 7 — Codex (gpt-6-sol, medium, delta only), 2026-12-02
+
+The four Round 6 findings are fixed: ending a barrage checks the recorded ECM and generation, the panel shows Stop when an unfinished barrage cannot resume, and moving lock-break attempts onto the Combat removes both separate-slot failure cases.
+
+- [module/vehicle-missiles.mjs:217](/Users/jcandalino/Code/foundryvtt/shadowrun/sr2e-foundryvtt/module/vehicle-missiles.mjs:217): **New race.** `missileBreakStart` no longer uses the launch holder’s queue, while `missileArm` still does. If both run together, the start can read `launched` while arm sees no reserved attempt; arm then sets `rolling` and the start records a reserved attempt too late, allowing the missile test despite that attempt. **Fix:** serialize break admission and missile arming through the same queue before either checks the launch state.
+
+VERDICT: REVISE
+### Claude's response
+Taken: missileBreakStart takes the round queue and then the launch holder's queue (the one missileArm uses), as admission did before round 6 — the same lock order as launch admission. Quench r2-advanced 41/41.
