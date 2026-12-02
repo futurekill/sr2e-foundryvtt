@@ -1045,7 +1045,7 @@ If those five all work, the core loop is healthy.
 - [ ] A Heal spell on an Essence-12 critter suggests TN 2.
 
 ## The security rigger (Rigger 2 p.77–80, Part 5d)
-- [ ] Quench `sr2e.r2-advanced` passes (34 tests, incl. CCSS, access, rigger combat, decking).
+- [ ] Quench `sr2e.r2-advanced` passes (41 tests, incl. CCSS, access, rigger combat, decking, Part 6b).
 - [ ] After a server restart, create a CCSS item; its deck panel opens from the item; components accept devices.
 - [ ] Two players: an intruder's deck panel lists the CCSS; tap → (decrypt) → protocols (GM marks) → Engage; each side
       sees Attack/Defend/Resist only on its own action; disengaging hands over control.
@@ -1371,3 +1371,15 @@ stays. The journal setting is stubbed client-side in the test.
 - [ ] Reconnect A's deck to another operator mid-contest → the contest is void (no takeover).
 - [ ] Damage a networked drone while a contest is open: no error or hang (the damage waits for rc-control).
 
+
+## Rigger 2 advanced electronics and remote control (Part 6b, 0.175.0) — `sr2e.r2-advanced` batch
+Options r2Footprint, r2HotMike, r2MultiChannelMiji, r2BarrageJamming, r2Preprogrammed, r2BreakLock, r2CrdServer,
+r2BackupChannels. Automated: each option off refuses; Footprint reductions bind to the live transmitters; hot mike +2 and
+the deck's Flux; one MIJI test on two channels lands on both; barrage boxes once per event (a retried or interrupted
+barrage resumes, never doubles; Stop when its ECM is gone); pre-programmed memory/time, storage limit, 0 successes,
+Run with no Comprehension Test; lock-break attempts on the Combat (+2 per rolled attempt, Void, Phase 0 waits); CRD
+server rating/limits/Flux/accessories, out of range or server gone → drones lost and disconnected; back-up routing
+(+2, −1 to locate, MIJI on the carrier, a shared carrier blitzed once, closed channel waits). Vitest: the pure rules
+(vehicle-advanced-rules, ew-rules). Code review log: docs/CODE-REVIEW-LOG-6b.md (8 rounds).
+Manual: on a scene with tokens, open the Sensors window (Footprint line, Barrage jamming…) and a deck panel (Programs,
+Back-up channel…, a CRD's Use a server…); fire a missile at a driven vehicle and use Break the lock on the launch card.

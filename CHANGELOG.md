@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.175.0 — 2026-12-02
 
 ### Added — Rigger 2 advanced options, Part 6b (R2 p.87–90; docs/PLAN-vehicles-phase2.md)
 - **Footprint** (setting "Rigger 2: Footprint", p.87–88): a vehicle's active radios, RC decks, sensors and ECM

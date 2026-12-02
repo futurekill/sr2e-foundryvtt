@@ -129,3 +129,10 @@ The four Round 6 findings are fixed: ending a barrage checks the recorded ECM an
 VERDICT: REVISE
 ### Claude's response
 Taken: missileBreakStart takes the round queue and then the launch holder's queue (the one missileArm uses), as admission did before round 6 — the same lock order as launch admission. Quench r2-advanced 41/41.
+
+## Round 8 — Codex (gpt-6-sol, medium, delta only), 2026-12-02
+
+The Round 7 race is fixed. `missileBreakStart` now holds the launch holder’s queue while it checks the launch state and records the reserved attempt; `missileArm` uses that same queue. I found no deadlock path or regression introduced by this delta.
+
+VERDICT: APPROVED
+Converged after 8 rounds. Released as 0.175.0.
