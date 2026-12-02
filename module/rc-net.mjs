@@ -12,6 +12,7 @@ import { gmOp, gmCall, followId } from "./vehicle-play.mjs";
 import { enqueueAttack, setPhaseOwner } from "./engagement.mjs";
 import { isRigger2, r2Option } from "./vehicle-mode.mjs";
 import { preprogramCost, preprogramTnRefusal } from "./rules/vehicle-advanced-rules.mjs";
+import { carrierLostOf, backupRefusal } from "./rules/ew-rules.mjs";
 import { rcRuleOf, deckLimits, networkCapable, droneMode, poolBalance, ccssMode, ccssComponentRefusal } from "./rules/drone-rules.mjs";
 import { baseFlux, fluxRange } from "./rules/vehicle-sensor-rules.mjs";
 
@@ -468,7 +469,7 @@ export function registerRcNet() {
     if (v?.type !== "vehicle") throw new Error("not a vehicle");
     const net = freshNet(deck), k = vKey(v.uuid);
     if (net.connection?.state !== "connected" || !net.operator) throw new Error("connect the deck first");
-    if (net.carriers?.simsense === "lost") throw new Error("the simsense carrier is lost: reconnect it first (Rigger 2 p.72)");
+    if (carrierLostOf(net, "simsense", backupOf(net))) throw new Error("the simsense carrier is lost: reconnect it first (Rigger 2 p.72)");
     if (!net.affiliated[k]) throw new Error("affiliate the drone first");
     if (!(await reachable(deck, v))) throw new Error(`${v.name} is out of the deck's range (Rigger 2 p.64)`);
     const op = fromUuidSync(net.operator);
@@ -486,7 +487,7 @@ export function registerRcNet() {
     if (v?.type !== "vehicle") throw new Error("not a vehicle");
     const net = freshNet(deck), k = vKey(v.uuid);
     if (net.connection?.state !== "connected" || !net.affiliated[k]) throw new Error("the drone must be affiliated with a connected network");
-    if (net.carriers?.command === "lost") throw new Error("the command carrier is lost: the drones keep their last orders until you reconnect (Rigger 2 p.71–72)");
+    if (carrierLostOf(net, "command", backupOf(net))) throw new Error("the command carrier is lost: the drones keep their last orders until you reconnect (Rigger 2 p.71–72)");
     if (net.primary === k) throw new Error("you're jumped into it: the primary needs no command (Rigger 2 p.65)");
     if (!(await reachable(deck, v))) throw new Error(`${v.name} is out of the deck's range: it acts on its last order or holds (Rigger 2 p.64)`);
     const msg = game.messages.get(messageId), test = msg?.flags?.sr2e?.test, cmd = msg?.flags?.sr2e?.rcCommand;
@@ -569,7 +570,7 @@ export function registerRcNet() {
   gmOp("rcGroupOrder", ({ deckUuid, vehicleUuids = [], text = "", messageId }, user) => rcQueue(async () => {
     const deck = load(deckUuid, user), net = freshNet(deck);
     if (net.connection?.state !== "connected") throw new Error("connect the deck first");
-    if (net.carriers?.command === "lost") throw new Error("the command carrier is lost: the drones keep their last orders until you reconnect (Rigger 2 p.71–72)");
+    if (carrierLostOf(net, "command", backupOf(net))) throw new Error("the command carrier is lost: the drones keep their last orders until you reconnect (Rigger 2 p.71–72)");
     const vs = vehicleUuids.map(u => fromUuidSync(u));
     if (!vs.length || vs.some(v => v?.type !== "vehicle")) throw new Error("choose the group's drones");
     const keys = vs.map(v => vKey(v.uuid));
@@ -727,7 +728,7 @@ export function registerRcNet() {
     const deck = load(deckUuid, user), net = freshNet(deck), p = programOf(net, id);
     if (p.state !== "ready") throw new Error("that command isn't ready");
     if (net.connection?.state !== "connected") throw new Error("connect the deck first");
-    if (net.carriers?.command === "lost") throw new Error("the command carrier is lost: the drones keep their last orders until you reconnect (Rigger 2 p.71–72)");
+    if (carrierLostOf(net, "command", backupOf(net))) throw new Error("the command carrier is lost: the drones keep their last orders until you reconnect (Rigger 2 p.71–72)");
     const vs = vehicleUuids.map(u => fromUuidSync(u));
     if (!vs.length || vs.some(v => v?.type !== "vehicle")) throw new Error("choose the drones");
     for (const v of vs) {
@@ -739,6 +740,21 @@ export function registerRcNet() {
     const keys = vs.map(v => vKey(v.uuid));
     leaveGroups(net, keys);
     for (const k of keys) net.standingOrders[k] = { text: p.text, successes: num(p.successes), obeyed: true, program: id, rev: num(net.rev) + 1 };
+    return save(deck, net);
+  }));
+
+  // Back-up channels (R2 p.89; 6b.5): the operator closes one channel and carries its functions on another (one move at
+  // most), or ends the move. The closed channel's monitor and carrier wait unchanged.
+  gmOp("rcBackup", ({ deckUuid, from = null, to = null }, user) => rcQueue(async () => {
+    if (!r2Option("r2BackupChannels")) throw new Error("back-up channels are an optional rule (Rigger 2 p.89): turn it on in the system settings");
+    const deck = load(deckUuid, user), net = freshNet(deck);
+    if (isCcss(deck)) throw new Error("a security system is hardwired: no radio channels (Rigger 2 p.79)");
+    if (net.connection?.state !== "connected") throw new Error("connect the deck first");
+    if (from) {
+      const why = backupRefusal(net, from, to);
+      if (why) throw new Error(why);
+      net.backup = { from, to, at: Date.now() };
+    } else delete net.backup;
     return save(deck, net);
   }));
 
@@ -810,3 +826,6 @@ export async function crdLinked(deck) {
   const r = fluxRange(deckFlux(server)), range = typeof r === "object" && r ? r.low : r;
   return range != null && d <= range;
 }
+
+/** The network's back-up channel move (R2 p.89; 6b.5) while the option is on, else null. */
+export const backupOf = (net) => (net?.backup?.from && r2Option("r2BackupChannels") ? net.backup : null);

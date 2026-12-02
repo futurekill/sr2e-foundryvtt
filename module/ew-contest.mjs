@@ -14,7 +14,9 @@
 import { gmOp, gmCall } from "./vehicle-play.mjs";
 import * as RC from "./rc-net.mjs";
 import * as EW from "./rules/ew-rules.mjs";
-import { checkCard, card, moduleRating, interceptOf, rollEwCard } from "./ew.mjs";
+import { checkCard, card, moduleRating, rollEwCard, holdsChannel } from "./ew.mjs";
+/** A deck's physical system carrier (back-up channels, R2 p.89: the system channel may ride another). */
+const sysOf = (net) => EW.route(RC.backupOf(net), "system");
 
 export const KEY = "rcContests";
 const num = (n) => Number(n) || 0;
@@ -164,7 +166,7 @@ function takeStep(j, c, winnerDeck, loserDeck) {
     [loserDeck]: (net) => {
       dropContest(c.id)(net);
       net.operator = winnerOp; net.connection = { state: "connected", gen: num(net.connection?.gen) + 1 }; net.primary = null;
-      if (net.carriers) delete net.carriers.system;
+      if (net.carriers) delete net.carriers[sysOf(net)];
       delete net.channelAuthority;
       net.takenBy = { cid: c.id, operator: winnerOp, at: Date.now() };   // only the taker (or the GM) runs it now
     },
@@ -222,7 +224,7 @@ export function registerContest() {
     const j = journal();
     let c = contestBetween(intruder.uuid, target.uuid, j);
     if (!c) {
-      if (!interceptOf(intruder, target)?.channels?.includes("system")) throw new Error("intercept its system channel first (Rigger 2 p.69, p.72)");
+      if (!holdsChannel(intruder, target, "system")) throw new Error("intercept its system channel first (Rigger 2 p.69, p.72)");
       const cid = foundry.utils.randomID(16);
       c = j[cid] = { id: cid, a: intruder.uuid, b: target.uuid, state: "open", rev: 0, exchanges: {}, usedCards: {}, steps: [], at: Date.now() };
       makeStep(c, "create", { [c.a]: (n) => { n.contests = [...new Set([...(n.contests ?? []), cid])]; },
@@ -280,10 +282,10 @@ async function settle(j, c, xid) {
   if (i !== d) {
     const loser = i > d ? x.target : x.initiator, winner = i > d ? x.initiator : x.target;
     const lDeck = fromUuidSync(loser), wDeck = fromUuidSync(winner);
-    const mon = RC.netOf(lDeck)?.monitors?.system ?? { entries: {} };
+    const sys = sysOf(RC.netOf(lDeck)), mon = RC.netOf(lDeck)?.monitors?.[sys] ?? { entries: {} };
     const before = EW.channelBoxes(mon), boxes = EW.appliedBoxes(mon, Math.abs(i - d));
     if (boxes > 0) makeStep(c, "exchange", { [loser]: (net) => {
-      foundry.utils.setProperty(net, `monitors.system.entries.${xid}`, { op: "interference", attackerKey: winner,
+      foundry.utils.setProperty(net, `monitors.${sys}.entries.${xid}`, { op: "interference", attackerKey: winner,
         attackerRating: Math.max(num(wDeck?.system?.rating), 0), boxes, at: Date.now() });
     } });
     else c.rev = num(c.rev) + 1;
@@ -333,7 +335,7 @@ export function bindContestCard(message, html) {
 export function contestRows(deck) {
   return contestsOf(deck?.uuid).filter(live).map(c => {
     const other = fromUuidSync(otherOf(c, deck.uuid));
-    const boxes = (u) => EW.channelBoxes(RC.netOf(fromUuidSync(u))?.monitors?.system);
+    const boxes = (u) => { const n = RC.netOf(fromUuidSync(u)); return EW.channelBoxes(n?.monitors?.[sysOf(n)]); };
     return { cid: c.id, other: other?.uuid ?? "", name: `${other?.parent?.name ?? "?"} — ${other?.name ?? "?"}`,
       mine: boxes(deck.uuid), theirs: boxes(otherOf(c, deck.uuid)), side: sideOf(c, deck.uuid) };
   });

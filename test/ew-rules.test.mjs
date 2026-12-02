@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { signalBand, channelBoxes, appliedBoxes, interceptTn, interceptedChannels, decryptTn, decryptOk, mijiTns, mijiNet,
-  regenTn, regenBoxes, regenerate, reconnectTn, reconnectAllowed, reconnectOk, affects, degradationMod } from "../module/rules/ew-rules.mjs";
+  regenTn, regenBoxes, regenerate, reconnectTn, reconnectAllowed, reconnectOk, affects, degradationMod, route, carriersInUse, carrierLostOf, backupRefusal } from "../module/rules/ew-rules.mjs";
 
 const mon = (...entries) => ({ entries: Object.fromEntries(entries.map((e, i) => [`e${i}`, { at: i, ...e }])) });
 
@@ -89,5 +89,27 @@ describe("Applying degradation (plan 5b.3)", () => {
     expect(degradationMod(monitors, "comprehension")).toBe(0);
     expect(degradationMod(monitors, "drone", ["system"])).toBe(1);
     expect(degradationMod({ command: mon({ op: "meaconing", boxes: 0 }) }, "drone")).toBe(0);
+  });
+});
+
+describe("Back-up channels (R2 p.89; 6b.5)", () => {
+  const backup = { from: "command", to: "system" };
+  it("a moved channel reads its carrier; the carrier counts once; +2 on both channels (Otto)", () => {
+    const monitors = { system: { entries: { a: { op: "jamming", boxes: 3 } } }, command: { entries: { b: { op: "jamming", boxes: 9 } } } };
+    expect(route(backup, "command")).toBe("system");
+    expect(route(backup, "simsense")).toBe("simsense");
+    // Command jamming affects comprehension: the SYSTEM carrier's 3 boxes now (the closed command monitor waits), + 2.
+    expect(degradationMod(monitors, "comprehension", ["command"], backup)).toBe(signalBand(3).tn + 2);
+    expect(degradationMod(monitors, "comprehension", ["command", "system"], backup)).toBe(signalBand(3).tn + 2, "one carrier, counted once");
+    expect(degradationMod({}, "indirect", ["system"], backup)).toBe(2, "indirect fire on the system channel: +2");
+    expect(degradationMod({}, "perception", ["simsense"], backup)).toBe(0, "the third channel is untouched");
+  });
+  it("carriers in use, lost carriers, moves", () => {
+    expect(carriersInUse(backup)).toEqual(["simsense", "system"]);
+    expect(carrierLostOf({ backup, carriers: { system: "lost" } }, "command")).toBe(true);
+    expect(carrierLostOf({ backup, carriers: { command: "lost" } }, "command")).toBe(false, "the closed channel's own state waits");
+    expect(backupRefusal({}, "command", "command")).toMatch(/onto another/);
+    expect(backupRefusal({ carriers: { system: "lost" } }, "command", "system")).toMatch(/lost/);
+    expect(backupRefusal({}, "command", "system")).toBeNull();
   });
 });

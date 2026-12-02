@@ -20656,6 +20656,52 @@ function stubWorldSettings(keys) {
         });
       });
 
+      describe("Back-up channels (Part 6b.5, R2 p.89)", function () {
+        it("command moved onto system: +2 on both, interception finds the carrier at −1, MIJI on command lands on the system carrier, a shared carrier is blitzed once, the closed channel waits", async function () {
+          this.timeout(40000);
+          const RCN = await import("../rc-net.mjs"), EWX = await import("../ew.mjs"), EWR = await import("../rules/ew-rules.mjs");
+          const skills = [{ name: "Electronics", type: "skill", system: { rating: 5, category: "active", concentration: { name: "Control Systems", rating: 6 } } }];
+          const A = await Actor.create({ name: "Quench Backup Owner", type: "character" }); made.push(A);
+          const B = await Actor.create({ name: "Quench Backup Intruder", type: "character" }); made.push(B);
+          await A.createEmbeddedDocuments("Item", skills); await B.createEmbeddedDocuments("Item", skills);
+          const [dA] = await A.createEmbeddedDocuments("Item", [{ name: "Quench Backup Deck", type: "gear", system: { rating: 1 }, flags: { sr2e: { rule: "rc-deck" } } }]);
+          const mB = await B.createEmbeddedDocuments("Item", [{ name: "Quench Backup Intruder Deck", type: "gear", system: { rating: 2 }, flags: { sr2e: { rule: "rc-deck" } } },
+            { name: "Quench Backup PE", type: "gear", system: { rating: 3 }, flags: { sr2e: { rule: "protocol-emulation" } } }]);
+          const dB = mB.find(i => i.flags.sr2e.rule === "rc-deck");
+          const drone = await mk("Quench Backup Drone", { vehicleType: "drone", pilot: 2 });
+          await call("rcSubscribe", { deckUuid: dA.uuid, vehicleUuid: drone.uuid, on: true });
+          await call("rcAffiliate", { deckUuid: dA.uuid, vehicleUuid: drone.uuid, on: true });
+          await call("rcConnect", { deckUuid: dA.uuid, operatorUuid: A.uuid });
+          await call("rcConnect", { deckUuid: dB.uuid, operatorUuid: B.uuid });
+          let err = null; try { await call("rcBackup", { deckUuid: dA.uuid, from: "command", to: "system" }); } catch (e) { err = e.message; }
+          assert.match(err ?? "", /optional rule/, "off: refused");
+          ON.add("r2BackupChannels"); ON.add("r2MultiChannelMiji");
+          const orig = CONFIG.Dice.randomUniform; CONFIG.Dice.randomUniform = () => 0.2;   // every die a 5
+          const roll = (actor, kind, dice, tn, extra = {}) => actor.rollSuccessTest(dice, tn, { label: `Quench ${kind}`, flags: { sr2e: { ew: { kind, ...extra } } } }).then(r => r.testMessageId);
+          try {
+            await call("rcBackup", { deckUuid: dA.uuid, from: "command", to: "system" });
+            assert.equal(EWX.droneTestMod(drone), 2, "+2 to the drone's tests on the two channels");
+            // Interception, naming command: found on the system carrier, TN 1 + 3 − 1 = 3 (one success with deck 2 at TN 3: both dice).
+            await call("ewIntercept", { intruderDeckUuid: dB.uuid, targetDeckUuid: dA.uuid, messageId: await roll(B, "intercept", 1, 3, { freqGen: 0, target: dA.uuid, named: ["command"] }) });
+            assert.deepEqual(EWX.interceptOf(dB, dA).channels, ["system"], "the physical carrier");
+            assert.ok(EWX.holdsChannel(dB, dA, "command"), "holding the carrier holds the moved channel");
+            err = null; try { await call("ewMijiStart", { op: "meaconing", intruderDeckUuid: dB.uuid, targetDeckUuid: dA.uuid, channels: ["command", "system"] }); } catch (e) { err = e.message; }
+            assert.match(err ?? "", /share one carrier/, "a shared carrier is blitzed once");
+            const { aid, tns } = await call("ewMijiStart", { op: "meaconing", intruderDeckUuid: dB.uuid, targetDeckUuid: dA.uuid, channel: "command" });
+            await call("ewMijiRoll", { targetDeckUuid: dA.uuid, aid, side: "intruder", messageId: await roll(B, "miji", RCN.netOf(dA).ew[aid].intruderFlux, tns.intruder, { aid, side: "intruder" }) });
+            await call("ewMijiResolve", { targetDeckUuid: dA.uuid, aid });
+            assert.isAbove(EWX.channelBoxesOf(RCN.netOf(dA), "system"), 0, "MIJI on command lands on the system carrier");
+            assert.equal(EWX.channelBoxesOf(RCN.netOf(dA), "command"), 0, "the closed channel's monitor waits");
+            await dA.update({ "flags.sr2e.rcNet.carriers": { system: "lost" } });
+            assert.ok(EWR.carrierLostOf(RCN.netOf(dA), "command", RCN.backupOf(RCN.netOf(dA))), "a lost carrier takes down both channels it carries");
+            err = null; try { await call("ewReconnect", { deckUuid: dA.uuid, channel: "command", messageId: "x" }); } catch (e) { err = e.message; }
+            assert.match(err ?? "", /closed/, "the closed channel can't be reconnected");
+            await call("rcBackup", { deckUuid: dA.uuid });
+            assert.isNull(RCN.backupOf(RCN.netOf(dA)), "the move ends");
+          } finally { CONFIG.Dice.randomUniform = orig; ON.delete("r2BackupChannels"); ON.delete("r2MultiChannelMiji"); }
+        });
+      });
+
       describe("The security rigger (Part 5d-1, R2 p.77–80)", function () {
         it("a CCSS: assuming the body is Karma Pool only; Control a Room within the limits returns the pools; hardwired against EW", async function () {
           this.timeout(30000);

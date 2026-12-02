@@ -33,7 +33,8 @@ export function signalBand(boxes) {
 export const appliedBoxes = (monitor, net) => Math.max(0, Math.min(Math.floor(Number(net) || 0), SIGNAL_BOXES - channelBoxes(monitor)));
 
 /** Signal interception (p.68–69): dice = the intruder's device rating; TN = target deck rating + 3, +2 per alert. */
-export const interceptTn = ({ deckRating = 0, alert = 0 } = {}) => (Number(deckRating) || 0) + 3 + 2 * Math.max(0, Number(alert) || 0);
+export const interceptTn = ({ deckRating = 0, alert = 0, busy = false } = {}) => (Number(deckRating) || 0) + 3 + 2 * Math.max(0, Number(alert) || 0)
+  - (busy ? 1 : 0);   // locating a carrier that holds two channels: −1 (back-up channels, R2 p.89)
 
 /**
  * Which channels an Interception Test's successes take (p.69): one channel per success, the NAMED ones first; with
@@ -115,13 +116,36 @@ export const affects = (op, channel, kind) => !!AFFECTS[op]?.[channel]?.includes
  * boxes, and only when one of its present entries affects this kind of test. `channels` limits which channels the
  * test's context uses.
  */
-export function degradationMod(monitors = {}, kind, channels = CHANNELS) {
+export function degradationMod(monitors = {}, kind, channels = CHANNELS, backup = null) {
   let tn = 0;
+  const counted = new Set();
   for (const ch of channels) {
-    const m = monitors?.[ch];
+    // A moved channel reads its carrier's monitor (back-up channels, R2 p.89); a shared carrier counts once.
+    const phys = route(backup, ch), m = monitors?.[phys];
+    if (counted.has(phys)) continue;
     const entries = Object.values(m?.entries ?? {}).filter(e => (Number(e?.boxes) || 0) > 0);
     if (!entries.some(e => affects(e.op, ch, kind))) continue;
+    counted.add(phys);
     tn += signalBand(channelBoxes(m)).tn;
   }
+  // Every action on the two channels sharing a carrier: +2 (R2 p.89).
+  if (backup?.from && channels.some(c => c === backup.from || c === backup.to)) tn += 2;
   return tn;
+}
+
+/**
+ * Back-up channels (R2 p.89; plan 6b.5): `backup = { from, to }` closes `from` and carries its functions on `to` (one
+ * move at most: never all three on one frequency). Interception, MIJI, degradation, carrier loss and reconnection act
+ * on the PHYSICAL carrier; the displaced channel's own monitor and carrier state wait unchanged until the move ends.
+ */
+export const route = (backup, ch) => (backup?.from && backup.from === ch && backup.to ? backup.to : ch);
+/** The physical carriers in use: the three channels, less a closed one. */
+export const carriersInUse = (backup) => CHANNELS.filter(c => !(backup?.from && backup.to && c === backup.from));
+/** A logical channel's carrier is lost. */
+export const carrierLostOf = (net, ch, backup = net?.backup) => net?.carriers?.[route(backup, ch)] === "lost";
+/** Why a move is refused (null = allowed). */
+export function backupRefusal(net, from, to) {
+  if (!CHANNELS.includes(from) || !CHANNELS.includes(to) || from === to) return "move one channel onto another";
+  if (net?.carriers?.[to] === "lost") return `the ${to} carrier is lost`;
+  return null;
 }

@@ -28,7 +28,7 @@ export class DeckPanel extends HandlebarsApplicationMixin(ApplicationV2) {
       command: DeckPanel.#command, hardwire: DeckPanel.#hardwire, groupCommand: DeckPanel.#groupCommand, ivisEnd: DeckPanel.#ivisEnd,
       ewDecrypt: DeckPanel.#ewDecrypt, ewIntercept: DeckPanel.#ewIntercept, ewChoose: DeckPanel.#ewChoose, ewRead: DeckPanel.#ewRead,
       ewMiji: DeckPanel.#ewMiji, ewRegen: DeckPanel.#ewRegen, ewReconnect: DeckPanel.#ewReconnect, ewBlock: DeckPanel.#ewBlock, ewCommand: DeckPanel.#ewCommand,
-      ewInterfere: DeckPanel.#ewInterfere, program: DeckPanel.#program, serve: DeckPanel.#serve }
+      ewInterfere: DeckPanel.#ewInterfere, program: DeckPanel.#program, serve: DeckPanel.#serve, backup: DeckPanel.#backup }
   };
   static PARTS = { body: { template: "systems/sr2e/templates/apps/deck-panel.hbs", scrollable: [".deck-body"] } };
 
@@ -267,6 +267,16 @@ export class DeckPanel extends HandlebarsApplicationMixin(ApplicationV2) {
     if (pick === null) return;
     return rc("rcServe", { deckUuid: d.uuid, serverUuid: pick || null }).catch(warn);
   }
+  /** Back-up channels (R2 p.89; 6b.5): close one channel and carry its functions on another, or end the move. */
+  static async #backup(_e, el) {
+    if (el.dataset.end) return rc("rcBackup", { deckUuid: this.deck.uuid }).catch(warn);
+    const opt = EW.CHANNELS.map(c => `<option value="${c}">${c}</option>`).join("");
+    const pick = await foundry.applications.api.DialogV2.prompt({ window: { title: "Back-up channel" },
+      content: `<p>Close a channel and move its functions onto another (Rigger 2 p.89). Actions on both channels take +2; an intruder locating the busy carrier takes −1.
+        Only one move: never all three on one frequency.</p><p>Move <select name="f">${opt}</select> onto <select name="t">${EW.CHANNELS.map((c, i) => `<option value="${c}" ${i === 2 ? "selected" : ""}>${c}</option>`).join("")}</select></p>`,
+      ok: { label: "Move", callback: (_e2, b) => ({ from: b.form.elements.f.value, to: b.form.elements.t.value }) }, rejectClose: false }).catch(() => null);
+    if (pick) return rc("rcBackup", { deckUuid: this.deck.uuid, ...pick }).catch(warn);
+  }
   static async #groupCommand() {
     const net = netOf(this.deck), op = net?.operator ? fromUuidSync(net.operator) : null;
     if (!op) return warn("connect the deck first");
@@ -317,11 +327,13 @@ export class DeckPanel extends HandlebarsApplicationMixin(ApplicationV2) {
 
   #ewContext(net) {
     const nameOf = (deckUuid) => { const d = fromUuidSync(deckUuid); return d ? `${d.parent?.name ?? "?"} (${d.name})` : "an intruder"; };
+    const backup = RCX.backupOf(net);
     const channels = EW.CHANNELS.map(ch => {
       const m = net.monitors?.[ch], boxes = EW.channelBoxes(m), band = EW.signalBand(boxes);
+      const closed = backup?.from === ch ? backup.to : null, carries = backup?.to === ch ? backup.from : null;
       const byAttacker = {};
       for (const e of Object.values(m?.entries ?? {})) if (e.boxes > 0) byAttacker[e.attackerKey] = (byAttacker[e.attackerKey] ?? 0) + e.boxes;
-      return { ch, boxes, band: band.level ? `${band.level} +${band.tn}` : "clear", lost: net.carriers?.[ch] === "lost",
+      return { ch, boxes, band: band.level ? `${band.level} +${band.tn}` : "clear", lost: net.carriers?.[ch] === "lost", closed, carries,
         attackers: Object.entries(byAttacker).map(([key, n]) => ({ key, n, name: nameOf(key) })) };
     });
     const bogus = Object.entries(net.bogus ?? {}).map(([eid, b]) => ({ eid, channel: b.channel, net: b.net, cancelled: b.cancelled ?? 0, by: nameOf(b.attackerKey) }));
@@ -333,10 +345,11 @@ export class DeckPanel extends HandlebarsApplicationMixin(ApplicationV2) {
         .map(v => ({ uuid: v.uuid, name: v.name })) : [];
       return { uuid: d.uuid, name: `${d.parent?.name ?? "?"} — ${d.name}`, encrypted: !!EWX.moduleRating(d, "rc-encryption"),
         channels: rec?.channels ?? [], gmChooses: rec?.gmChooses ?? 0, intercepted: !!rec?.channels?.length, held, drones,
-        systemHeld: !!rec?.channels?.includes("system") };
+        systemHeld: EWX.holdsChannel(this.deck, d, "system") };
     }) : [];
     const contests = EWC.contestRows(this.deck);
-    return { channels, bogus, alert: net.alert ?? 0, targets, contests, any: channels.some(c => c.boxes || c.lost) || bogus.length > 0 || contests.length > 0 };
+    return { channels, bogus, alert: net.alert ?? 0, targets, contests, any: channels.some(c => c.boxes || c.lost || c.closed) || bogus.length > 0 || contests.length > 0,
+      backupOn: r2Option("r2BackupChannels"), backup: backup ? `${backup.from} → ${backup.to}` : null };
   }
   get #op() { const n = netOf(this.deck); return n?.operator ? fromUuidSync(n.operator) : null; }
   static async #ewDecrypt(_e, el) {
@@ -356,8 +369,10 @@ export class DeckPanel extends HandlebarsApplicationMixin(ApplicationV2) {
         ${EW.CHANNELS.map(c => `<label style="display:block"><input type="checkbox" name="${c}"> ${c}</label>`).join("")}`,
       ok: { label: "Roll", callback: (_e2, b) => EW.CHANNELS.filter(c => b.form.elements[c].checked) }, rejectClose: false }).catch(() => null);
     if (!named) return;
+    // Naming the carrier that holds two channels: −1 (back-up channels, R2 p.89).
+    const tb = RCX.backupOf(netOf(target)), busy = !!tb && named.some(c => EW.route(tb, c) === tb.to);
     const id = await EWX.rollEwCard(op, { kind: "intercept", dice: RCX.deckRating(this.deck),
-      tn: EW.interceptTn({ deckRating: RCX.deckRating(target), alert: netOf(target)?.alert }), label: `Signal interception — ${target.parent?.name} (Rigger 2 p.68)`,
+      tn: EW.interceptTn({ deckRating: RCX.deckRating(target), alert: netOf(target)?.alert, busy }), label: `Signal interception — ${target.parent?.name} (Rigger 2 p.68)`,
       extra: { freqGen: EWX.freqGen(netOf(target)), target: target.uuid, named } });
     if (id) return rc("ewIntercept", { intruderDeckUuid: this.deck.uuid, targetDeckUuid: target.uuid, messageId: id }).catch(warn);
   }
@@ -365,7 +380,7 @@ export class DeckPanel extends HandlebarsApplicationMixin(ApplicationV2) {
     const target = fromUuidSync(el.dataset.uuid), rec = EWX.interceptOf(this.deck, target);
     if (!rec?.gmChooses) return;
     const pick = await foundry.applications.api.DialogV2.prompt({ window: { title: `Choose ${rec.gmChooses} channel(s)` },
-      content: EW.CHANNELS.filter(c => !rec.channels.includes(c)).map(c => `<label style="display:block"><input type="checkbox" name="${c}"> ${c}</label>`).join(""),
+      content: EW.carriersInUse(RCX.backupOf(netOf(target))).filter(c => !rec.channels.includes(c)).map(c => `<label style="display:block"><input type="checkbox" name="${c}"> ${c}</label>`).join(""),
       ok: { label: "Choose", callback: (_e2, b) => EW.CHANNELS.filter(c => b.form.elements[c]?.checked) }, rejectClose: false }).catch(() => null);
     if (pick) return rc("ewChooseChannels", { intruderDeckUuid: this.deck.uuid, targetDeckUuid: target.uuid, channels: pick }).catch(warn);
   }
@@ -386,9 +401,10 @@ export class DeckPanel extends HandlebarsApplicationMixin(ApplicationV2) {
     if (!op || !rec?.channels?.length) return warn("intercept a channel first");
     // Multiple-channel MIJI (optional p.90): every combination of the intercepted channels one type can hit, +3 TN per extra.
     const multi = r2Option("r2MultiChannelMiji");
-    const sets = (chs) => multi ? chs.reduce((acc, c) => acc.concat(acc.map(a => [...a, c])), [[]]).filter(a => a.length) : chs.map(c => [c]);
+    const tb = RCX.backupOf(netOf(target)), oneEach = (a) => new Set(a.map(c => EW.route(tb, c))).size === a.length;   // a shared carrier once
+    const sets = (chs) => multi ? chs.reduce((acc, c) => acc.concat(acc.map(a => [...a, c])), [[]]).filter(a => a.length && oneEach(a)) : chs.map(c => [c]);
     const opts = Object.entries(EW.OP_CHANNELS).filter(([k]) => k !== "interference")
-      .flatMap(([k, chs]) => sets(chs.filter(c => rec.channels.includes(c)))
+      .flatMap(([k, chs]) => sets(chs.filter(c => EWX.holdsChannel(this.deck, target, c)))
         .map(a => `<option value="${k}:${a.join(",")}">${k} — ${a.join(" + ")}${a.length > 1 ? ` (+${3 * (a.length - 1)} TN)` : ""}</option>`)).join("");
     const pick = await foundry.applications.api.DialogV2.prompt({ window: { title: "MIJI attack" },
       content: `<p>Complex Action (Rigger 2 p.69–72): an opposed test — your device's Flux vs their deck rating; they resist with their deck's Flux.</p><select name="x">${opts}</select>`,

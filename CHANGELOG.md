@@ -34,6 +34,11 @@
   ratings, the server's Flux and range (centred on the server), either deck's accessories, and one subscriber and one
   affiliation fewer; the server runs no network of its own. When the CRD's rigger leaves the server's range, every
   drone is out of reach and a jumped-in rigger is dumped.
+- **Back-up channels** (setting "Rigger 2: back-up channels", p.89): the deck panel's **Back-up channel…** closes one
+  channel and carries its functions on another (one move at most). Actions on both channels take +2; an intruder
+  naming that busy carrier in an Interception Test takes −1. Interception, MIJI, degradation, carrier loss and
+  interference act on the physical carrier; the closed channel's own monitor and carrier wait unchanged until the
+  move ends.
 
 ## 0.174.0 — 2026-11-27
 

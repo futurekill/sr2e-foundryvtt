@@ -119,16 +119,19 @@
   {{#if connected}}{{#unless ccss}}
   <section class="deck-ew">
     <h4>Electronic warfare <small>(Rigger 2 p.68–72)</small></h4>
+    {{#if ew.backupOn}}<p>{{#if ew.backup}}Back-up channel: <strong>{{ew.backup}}</strong> (+2 to actions on both; Rigger 2 p.89)
+      <button type="button" data-action="backup" data-end="1" title="Re-open the closed channel: its own monitor and carrier come back">End the move</button>
+      {{else}}<button type="button" data-action="backup" title="Close one channel and carry its functions on another (Rigger 2 p.89)"><i class="fas fa-shuffle"></i> Back-up channel…</button>{{/if}}</p>{{/if}}
     {{#if ew.any}}
     <table class="deck-table">
       <thead><tr><th>Channel</th><th>Signal</th><th>Intruders</th><th></th></tr></thead>
       <tbody>
         {{#each ew.channels}}
         <tr>
-          <td>{{ch}}</td>
-          <td>{{boxes}}/10 · {{band}}{{#if lost}} · <strong>carrier lost</strong>{{/if}}</td>
-          <td>{{#each attackers}}{{name}}: {{n}} <button type="button" data-action="ewRegen" data-channel="{{../ch}}" data-key="{{key}}" title="Complex Action: ECCM rating vs their rating + 3; 2 successes clear a box (p.72)">Regenerate</button><br>{{/each}}</td>
-          <td>{{#if lost}}<button type="button" data-action="ewReconnect" data-channel="{{ch}}" title="Control Systems vs TN 4 + the band + damage; successes must exceed the filled boxes (p.72)">Reconnect</button>{{/if}}</td>
+          <td>{{ch}}{{#if closed}}<br><small>closed — on {{closed}}</small>{{/if}}{{#if carries}}<br><small>also carries {{carries}}</small>{{/if}}</td>
+          <td>{{boxes}}/10 · {{band}}{{#if lost}} · <strong>carrier lost</strong>{{/if}}{{#if closed}} <em>(waiting)</em>{{/if}}</td>
+          <td>{{#each attackers}}{{name}}: {{n}} {{#unless ../closed}}<button type="button" data-action="ewRegen" data-channel="{{../ch}}" data-key="{{key}}" title="Complex Action: ECCM rating vs their rating + 3; 2 successes clear a box (p.72)">Regenerate</button>{{/unless}}<br>{{/each}}</td>
+          <td>{{#if lost}}{{#unless closed}}<button type="button" data-action="ewReconnect" data-channel="{{ch}}" title="Control Systems vs TN 4 + the band + damage; successes must exceed the filled boxes (p.72)">Reconnect</button>{{/unless}}{{/if}}</td>
         </tr>
         {{/each}}
       </tbody>

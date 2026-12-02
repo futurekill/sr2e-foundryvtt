@@ -88,7 +88,11 @@ export function interceptOf(intruderDeck, targetDeck) {
   const rec = intruderDeck?.flags?.sr2e?.ewIntercepts?.[netKey(targetDeck)];
   return rec && num(rec.freqGen) === freqGen(RC.netOf(targetDeck)) ? rec : null;
 }
-export const carrierLost = (net, channel) => net?.carriers?.[channel] === "lost";
+export const carrierLost = (net, channel) => net?.carriers?.[channel] === "lost";   // a PHYSICAL carrier
+/** The intruder holds a LOGICAL channel: its physical carrier is intercepted (back-up channels route it, R2 p.89). */
+export function holdsChannel(intruder, target, ch) {
+  return !!interceptOf(intruder, target)?.channels?.includes(EW.route(RC.backupOf(RC.netOf(target)), ch));
+}
 export const channelBoxesOf = (net, channel) => EW.channelBoxes(net?.monitors?.[channel]);
 
 /**
@@ -103,7 +107,7 @@ export function channelAuthority(targetDeck, channel) {
   const deck = fromUuidSync(auth.deckUuid ?? ""), inet = RC.netOf(deck);
   if (!deck || inet?.connection?.state !== "connected" || inet.operator !== auth.operator) return null;
   if (auth.connGen == null || num(inet.connection.gen) !== num(auth.connGen)) return null;   // the intruder exited since (c5b1 r1 #2)
-  if (!interceptOf(deck, targetDeck)?.channels?.includes(channel)) return null;
+  if (!holdsChannel(deck, targetDeck, channel)) return null;
   const actor = fromUuidSync(auth.operator);
   return actor ? { actor, deck, auth } : null;
 }
@@ -118,11 +122,11 @@ export function channelActor(targetDeck, channel) {
 /** The degradation a drone's own test takes (5b.3): command and system channels, meaconing; not when it's the primary. */
 export function droneTestMod(vehicle) {
   const net = RC.netOf(RC.networkOf(vehicle));
-  if (!net?.monitors || RC.droneModeOf(vehicle) === "primary") return 0;
-  return EW.degradationMod(net.monitors, "drone", ["command", "system"]);
+  if (!(net?.monitors || RC.backupOf(net)) || RC.droneModeOf(vehicle) === "primary") return 0;
+  return EW.degradationMod(net.monitors, "drone", ["command", "system"], RC.backupOf(net));
 }
 /** A network's degradation for one kind of test (comprehension, ivis, indirect …) on the given channels. */
-export const netTestMod = (deck, kind, channels) => !isRigger2() ? 0 : EW.degradationMod(RC.netOf(deck)?.monitors ?? {}, kind, channels);
+export const netTestMod = (deck, kind, channels) => !isRigger2() ? 0 : EW.degradationMod(RC.netOf(deck)?.monitors ?? {}, kind, channels, RC.backupOf(RC.netOf(deck)));
 /**
  * The remotely rigged drone's simsense jamming, on EVERY Success Test of the rigger like a damage modifier (p.72; 5b.3):
  * the rigger's live primary through a network, its simsense channel counted once.
@@ -132,7 +136,7 @@ export function riggerSimsenseMod(actor) {
   for (const deck of RC.rcIndex().byOperator.get(actor.uuid) ?? []) {
     const net = RC.netOf(deck);
     if (net?.connection?.state !== "connected" || !net.primary) continue;
-    return EW.degradationMod(net.monitors ?? {}, "riggerAll", ["simsense"]);
+    return EW.degradationMod(net.monitors ?? {}, "riggerAll", ["simsense"], RC.backupOf(net));
   }
   return 0;
 }
@@ -408,7 +412,7 @@ export function registerEw() {
       if (net.connection?.state !== "connected") { lines.push(`${esc(deck.name)}: not transmitting`); continue; }
       const parts = [];
       let dumpOf = null;
-      for (const ch of EW.CHANNELS) {
+      for (const ch of EW.carriersInUse(RC.backupOf(net))) {
         const r = await jamChannel(deck, net, ch, id, { op: "jamming", attackerKey: vehicle.uuid, attackerRating: ecm.rating, barrage: true }, boxes);
         dumpOf ??= r.dumpOf;
         parts.push(`${ch} ${r.line}`);
@@ -618,11 +622,14 @@ export function registerEw() {
     const dec = intruder.flags?.sr2e?.ewDecrypted?.[netKey(target)];
     if (moduleRating(target, "rc-encryption") && (dec == null || num(dec) !== freqGen(net)))
       throw new Error("the network is encrypted: break it first (Rigger 2 p.69)");
+    // The channels named BEFORE the roll, as recorded on its card (p.69; c5b1 r1 #7) — as their physical carriers
+    // (back-up channels, p.89: a moved channel is found on its carrier, −1 to locate that busy carrier).
+    const backup = RC.backupOf(net), named0 = game.messages.get(messageId)?.flags?.sr2e?.ew?.named;
+    const named = [...new Set((Array.isArray(named0) ? named0 : []).map(c => EW.route(backup, c)))];
     const test = checkCard(net, messageId, { kind: "intercept", actor: op, maxDice: RC.deckRating(intruder),
-      minTn: EW.interceptTn({ deckRating: RC.deckRating(target), alert: net.alert }), bind: { freqGen: freqGen(net), target: target.uuid } });
-    // The channels named BEFORE the roll, as recorded on its card (p.69; c5b1 r1 #7).
-    const named = game.messages.get(messageId)?.flags?.sr2e?.ew?.named;
-    const res = EW.interceptedChannels(await successesOf(test), Array.isArray(named) ? named : []);
+      minTn: EW.interceptTn({ deckRating: RC.deckRating(target), alert: net.alert, busy: !!backup && named.includes(backup.to) }), bind: { freqGen: freqGen(net), target: target.uuid } });
+    const res = EW.interceptedChannels(await successesOf(test), named);
+    if (backup) res.gmChooses = Math.min(res.gmChooses, EW.carriersInUse(backup).length - res.channels.length);   // only two carriers transmit
     await RC.save(target, net);
     await intruder.update({ [`flags.sr2e.ewIntercepts.${netKey(target)}`]: { target: target.uuid, channels: res.channels, gmChooses: res.gmChooses, freqGen: freqGen(net), at: Date.now() } });
     if (res.gmChooses) await card(`GM: ${esc(op.name)} intercepted ${res.gmChooses} more channel${res.gmChooses === 1 ? "" : "s"} of ${esc(target.name)}'s network — choose which on their deck panel (Rigger 2 p.69).`, null, { whisper: ChatMessage.getWhisperRecipients("GM") });
@@ -633,7 +640,7 @@ export function registerEw() {
     const intruder = fromUuidSync(intruderDeckUuid), target = fromUuidSync(targetDeckUuid);
     const rec = interceptOf(intruder, target);
     if (!rec?.gmChooses) return rec;
-    const add = [...new Set(channels)].filter(c => EW.CHANNELS.includes(c) && !rec.channels.includes(c)).slice(0, rec.gmChooses);
+    const add = [...new Set(channels)].filter(c => EW.carriersInUse(RC.backupOf(RC.netOf(target))).includes(c) && !rec.channels.includes(c)).slice(0, rec.gmChooses);
     await intruder.update({ [`flags.sr2e.ewIntercepts.${netKey(target)}`]: { ...rec, channels: [...rec.channels, ...add], gmChooses: rec.gmChooses - add.length } });
     return true;
   }));
@@ -642,8 +649,7 @@ export function registerEw() {
   // Warfare); success alerts it and switches frequencies — every intercept of it is void.
   gmOp("ewRead", ({ intruderDeckUuid, targetDeckUuid, channel, vehicleUuid }, user) => RC.rcQueue(async () => {
     const { intruder, target, op } = loadPair(intruderDeckUuid, targetDeckUuid, user);
-    const rec = interceptOf(intruder, target);
-    if (!rec?.channels?.includes(channel)) throw new Error(`you haven't intercepted its ${channel} channel`);
+    if (!holdsChannel(intruder, target, channel)) throw new Error(`you haven't intercepted its ${channel} channel`);
     const net = RC.freshNet(target);
     // The system channel reports ONE drone's position, heading, ammunition and damage (p.69; c5b1 r1 #5).
     const drone = channel === "system" ? fromUuidSync(vehicleUuid ?? "") : null;
@@ -669,9 +675,10 @@ export function registerEw() {
     if (kind === "interference") throw new Error("interference is a contest: use Interfere on the deck panel (Rigger 2 p.72)");
     const chs = [...new Set(Array.isArray(channels) && channels.length ? channels.map(String) : [String(channel)])];
     if (chs.length > 1 && !r2Option("r2MultiChannelMiji")) throw new Error("MIJI on several channels at once is the optional rule (Rigger 2 p.90)");
+    if (new Set(chs.map(c => EW.route(RC.backupOf(RC.netOf(target)), c))).size < chs.length) throw new Error("two of those channels share one carrier: blitz it once (Rigger 2 p.89)");
     for (const c of chs) {
       if (!EW.OP_CHANNELS[kind]?.includes(c)) throw new Error(`${kind} can't hit the ${c} channel (Rigger 2 p.70–72)`);
-      if (!interceptOf(intruder, target)?.channels?.includes(c)) throw new Error(`intercept its ${c} channel first (Rigger 2 p.69)`);
+      if (!holdsChannel(intruder, target, c)) throw new Error(`intercept its ${c} channel first (Rigger 2 p.69)`);
     }
     const net = RC.freshNet(target);
     if (net.connection?.state !== "connected") throw new Error("that network isn't transmitting");
@@ -752,6 +759,7 @@ export function registerEw() {
   // 5b.5: regenerate — ECCM rating dice vs that intruder's deck/ECM rating + 3; every 2 successes clear one of ITS boxes.
   gmOp("ewRegen", ({ deckUuid, channel, attackerKey, messageId }, user) => RC.rcQueue(async () => {
     const deck = ownDeck(deckUuid, user), net = RC.freshNet(deck), op = fromUuidSync(net.operator ?? "");
+    if (RC.backupOf(net)?.from === channel) throw new Error(`the ${channel} channel is closed (its functions are on ${RC.backupOf(net).to}): end the move first`);
     const m = net.monitors?.[channel];
     const mine = Object.values(m?.entries ?? {}).filter(e => e.attackerKey === attackerKey && num(e.boxes) > 0);
     if (!mine.length) throw new Error("that intruder has no boxes on this channel");
@@ -769,6 +777,7 @@ export function registerEw() {
   // 5b.6: reconnect a lost carrier — Control Systems vs TN 4 + the channel's band + damage; successes > filled boxes.
   gmOp("ewReconnect", ({ deckUuid, channel, messageId }, user) => RC.rcQueue(async () => {
     const deck = ownDeck(deckUuid, user), net = RC.freshNet(deck), op = fromUuidSync(net.operator ?? "");
+    if (RC.backupOf(net)?.from === channel) throw new Error(`the ${channel} channel is closed (its functions are on ${RC.backupOf(net).to}): end the move first`);
     if (!carrierLost(net, channel)) throw new Error("that carrier isn't lost");
     const boxes = channelBoxesOf(net, channel);
     if (!EW.reconnectAllowed(boxes)) throw new Error("clear at least one box first (regenerate, Rigger 2 p.72)");
@@ -840,7 +849,8 @@ function ownDeck(deckUuid, user) {
  * from below 10 to 10 fills it (c5b1 r1 #1): the carrier is lost, and a lost simsense carrier dumps the jumped-in
  * rigger (pending until the caller saves). Mutates `net`; the caller saves it.
  */
-async function jamChannel(target, net, ch, key, entry, hits) {
+async function jamChannel(target, net, logical, key, entry, hits) {
+  const ch = EW.route(RC.backupOf(net), logical);   // MIJI lands on the physical carrier (back-up channels, R2 p.89)
   const m = (net.monitors ??= {})[ch] ??= { entries: {} };
   const before = EW.channelBoxes(m);
   const boxes = EW.appliedBoxes(m, hits);
@@ -850,7 +860,7 @@ async function jamChannel(target, net, ch, key, entry, hits) {
   if (full) {
     (net.carriers ??= {})[ch] = "lost";
     const operator = fromUuidSync(net.operator ?? "");
-    if (ch === "simsense" && net.primary && operator) {
+    if (EW.route(RC.backupOf(net), "simsense") === ch && net.primary && operator) {   // the carrier holding simsense
       const { pendDump } = await import("./rig-dump.mjs");
       dumpOf = { operator, eid: await pendDump(operator, { cause: "simsense-lost", deck: target }) };
       net.primary = null;
