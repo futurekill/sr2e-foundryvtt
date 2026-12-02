@@ -20566,6 +20566,51 @@ function stubWorldSettings(keys) {
         });
       });
 
+      describe("Breaking missile-target lock (Part 6b.2, R2 p.88)", function () {
+        it("the target's controller makes Hide Tests: successes ≥ Intelligence (+2 per earlier attempt) break the lock; Phase 0 waits for a reserved attempt and then misses", async function () {
+          this.timeout(40000);
+          const M = await import("../vehicle-missiles.mjs");
+          const combat = await Combat.create({ scene: null, active: false }); combats.push(combat);
+          await combat.update({ round: 1 });
+          const T = await mk("Quench Lock Target", { vehicleType: "car", handling: 4 }), Sh = await mk("Quench Lock Shooter", {});
+          const pc = await Actor.create({ name: "Quench Lock Driver", type: "character" }); made.push(pc);
+          await pc.createEmbeddedDocuments("Item", [{ name: "Car", type: "skill", system: { rating: 5, category: "active" } }]);
+          await pc.update({ "system.linkedVehicles": [T.uuid] });
+          await call("control", { characterUuid: pc.uuid, vehicleUuid: T.uuid, on: true });
+          await Sh.update({ "flags.sr2e.launches.L1": { id: "L1", shooterUuid: Sh.uuid, gunnerUuid: pc.uuid, sourceVehicleUuid: Sh.uuid, targetUuid: T.uuid,
+            mode: "fireAndForget", payload: { ammoName: "Quench Missile", guided: { intelligence: 2 } }, combatId: combat.id, round: 1, state: "launched" } });
+          const args = { holderUuid: Sh.uuid, launchId: "L1" };
+          let err = null; try { await call("missileBreakStart", args); } catch (e) { err = e.message; }
+          assert.match(err ?? "", /optional rule/, "off: refused");
+          ON.add("r2BreakLock");
+          const orig = CONFIG.Dice.randomUniform;
+          // Each die exactly at the TN (a 6, then TN − 6 under the Rule of Six) or all 1s; the queue ends in 1s (never loops).
+          const roll = (b, hit) => { const q = hit ? Array.from({ length: b.dice }, () => (b.tn > 6 ? [6, b.tn - 6] : [Math.max(2, b.tn)])).flat() : [];
+            CONFIG.Dice.randomUniform = () => (6.5 - (q.length ? q.shift() : 1)) / 6;
+            return pc.rollSuccessTest(b.dice, b.tn, { label: "Quench Hide", flags: { sr2e: { missileBreak: { ...args, n: b.n } } } }).then(r => r.testMessageId); };
+          try {
+            const b0 = await call("missileBreakStart", args);
+            assert.equal(b0.required, 2, "the missile's Intelligence");
+            assert.isAtLeast(b0.dice, 4, "the driver's Car skill");
+            err = null; try { await call("missileBreakStart", args); } catch (e) { err = e.message; }
+            assert.match(err ?? "", /already made/, "one attempt at a time");
+            const r0 = await call("missileBreakRoll", { ...args, n: b0.n, messageId: await roll(b0, false) });   // all 1s
+            assert.notOk(r0.broken);
+            const b1 = await call("missileBreakStart", args);
+            assert.equal(b1.required, 4, "+2 for the second attempt");
+            err = null; try { await call("missileArm", { ...args, runner: "q" }); } catch (e) { err = e.message; }
+            assert.match(err ?? "", /still to be rolled/, "Phase 0 waits for the attempt");
+            err = null; try { await call("missileBreakRoll", { ...args, n: b1.n, messageId: await roll({ ...b1, tn: b1.tn - 1 }, false) }); } catch (e) { err = e.message; }
+            assert.match(err ?? "", /Hide Test/, "a card below its TN is refused");
+            const r1 = await call("missileBreakRoll", { ...args, n: b1.n, messageId: await roll(b1, true) });   // every die a success
+            assert.ok(r1.broken, `${r1.successes} ≥ 4`);
+            const armed = await call("missileArm", { ...args, runner: "q" });
+            assert.equal(armed.state, "lost", "the missile misses");
+            assert.equal(M.launchesOf(Sh).L1.state, "lost");
+          } finally { CONFIG.Dice.randomUniform = orig; ON.delete("r2BreakLock"); }
+        });
+      });
+
       describe("The security rigger (Part 5d-1, R2 p.77–80)", function () {
         it("a CCSS: assuming the body is Karma Pool only; Control a Room within the limits returns the pools; hardwired against EW", async function () {
           this.timeout(30000);

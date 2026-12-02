@@ -21,6 +21,7 @@ export const R2_OPTIONS = {
   r2MultiChannelMiji: { name: "Rigger 2: MIJI on multiple channels", hint: "Optional rule (Rigger 2 p.90): an intruder who has intercepted two or three channels can MIJI them all with one test (one MIJI type), at +3 target number per extra channel." },
   r2BarrageJamming: { name: "Rigger 2: barrage jamming", hint: "Optional rule (Rigger 2 p.90): an ECM suite jams every channel of the chosen remote control networks in range at once (1 box per 3 Flux, no Interception Test); the jammer's Signature drops 1 per 2 Flux (not below 2) while it jams." },
   r2Preprogrammed: { name: "Rigger 2: pre-programmed drone commands", hint: "Optional rule (Rigger 2 p.89): a deck with Storage Memory holds commands programmed before the run (Non-Matrix Programming vs the GM's TN, no higher than the deck's rating); running one is a Free Action with no Comprehension Test." },
+  r2BreakLock: { name: "Rigger 2: breaking missile-target lock", hint: "Optional rule (Rigger 2 p.88): before a missile strikes, the targeted vehicle's controller may make a Hide Test; successes at least the missile's Intelligence (+2 per earlier attempt) break the lock and the missile misses." },
   r2QualityFactors: { name: "Rigger 2: Quality Factors", hint: "Optional rule (Rigger 2 p.84–85): vehicle Quality Factors in design, with their Maintenance, Stress, Build/Repair and collision effects and a prototype's hidden Stress." }
 };
 /** The vehicle's Quality Factor effects (6a.3) while the option is on; neutral otherwise (saved designs stay valid). */

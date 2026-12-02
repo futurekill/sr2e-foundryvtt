@@ -1161,3 +1161,32 @@ export function bindChaseCard(message, html) {
   } else return;
   (html.querySelector(".sr2e-test-card, .sr2e-item-card") ?? html).append(div);
 }
+
+/**
+ * A vehicle's Hide Test against a missile's lock (R2 p.88; plan 6b.2): Part 3a's Hiding target number and driver dice,
+ * never its chase outcome. In this combat's chase: its Maneuver Score this Turn against the shooter's (equal when the
+ * shooter isn't in the chase); outside a chase: equal Maneuver Scores and normal terrain. → { actor, dice, tn, parts }.
+ */
+export async function missileHideTest(combat, vehicle, shooterUuid) {
+  const ch = chaseOf(combat), round = combat?.round;
+  const idOf = (uuid) => Object.keys(ch?.entries ?? {}).find(k => ch.entries[k].uuid === uuid) ?? null;
+  const eid = idOf(vehicle.uuid), e = eid ? ch.entries[eid] : null;
+  const { controllerOf } = await import("./vehicle-play.mjs");
+  const actor = e ? fromUuidSync(actingActorOf(e) ?? "") : controllerOf(vehicle);
+  if (!actor && !(e && pilotOnly(e))) throw new Error(`${vehicle.name} has no one at the controls`);
+  const stats = vehicleStats(vehicle), vcr = e ? vcrOf(e) : (riggedInto(actor, vehicle) ? actor.system.vehicleControlRig ?? 0 : 0);
+  let ms = 0, oppMs = 0;
+  if (e) {
+    ms = ch.turns?.[round]?.[eid]?.ms;
+    if (ms == null) throw new Error(`waiting for ${vehicle.name}'s Driver Points`);
+    const sid = idOf(shooterUuid);
+    oppMs = sid ? highestMs(ch, round, [sid]) : ms;
+  }
+  const t = hidingTN({ handling: stats.handling, ms, oppMs, extraOpponents: 0, over: e ? (e.speed ?? 0) > stats.speedRating : false,
+    autonav: e?.autonav ? stats.autonav : 0, terrain: e?.terrain ?? "normal", vcr, damageTn: stats.damageTn, groupExtra: 0 });
+  const sk = e && pilotOnly(e) ? pilotSkill(vehicle) : actor._vehicleSkill(vehicle, { mode: vcr ? "rigged" : "manual" });
+  const empathy = actor?.qualityValues?.()["vehicle-empathy"] && vehicle.system.vehicleType !== "drone" ? -1 : 0;
+  const extra = [["Defaulting", sk.penalty ?? 0], ["Vehicle Empathy", empathy], ["Missile guidance (R2 p.59)", guidanceDrivingMod(vehicle)]].filter(([, v]) => v);
+  // A pilot-only drone rolls its own test (5.0 droneCtx), as in the chase.
+  return { actor: e && pilotOnly(e) ? vehicle : actor, dice: sk.dice, tn: Math.max(2, t.tn + extra.reduce((n, [, v]) => n + v, 0)), parts: [...t.parts, ...extra] };
+}

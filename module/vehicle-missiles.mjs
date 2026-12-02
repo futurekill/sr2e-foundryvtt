@@ -15,6 +15,7 @@
  */
 import { gmOp, gmCall, followId, controllerOf } from "./vehicle-play.mjs";
 import { enqueueAttack } from "./engagement.mjs";
+import { r2Option } from "./vehicle-mode.mjs";
 
 const esc = (s) => foundry.utils.escapeHTML(String(s ?? ""));
 const TERMINAL = new Set(["resolved", "lost", "cancelled"]);
@@ -100,6 +101,13 @@ export function registerMissiles() {
         return launchesOf(holder)[launchId];
       }
       if (l.state !== "launched") throw new Error(`this missile is ${l.state}`);
+      // Breaking the lock (R2 p.88; 6b.2): an admitted attempt settles first; a broken lock means the missile misses.
+      if (Object.values(l.breaks ?? {}).some(b => b.state === "reserved")) throw new Error("the target's attempt to break the lock is still to be rolled (Rigger 2 p.88)");
+      if (l.lockBroken) {
+        await holder.update({ [`flags.sr2e.launches.${launchId}.state`]: "lost" });
+        await card(holder, `<strong>${esc(l.payload.ammoName)}: lock broken</strong> — the missile misses ${esc(fromUuidSync(l.targetUuid)?.name)} (Rigger 2 p.88).`);
+        return { ...l, state: "lost" };
+      }
       const S = await import("./vehicle-sensors.mjs");
       const source = fromUuidSync(l.sourceVehicleUuid), target = fromUuidSync(l.targetUuid);
       let spotter = null;
@@ -188,7 +196,67 @@ export function registerMissiles() {
   Hooks.on("createChatMessage", resumeWaiting);
   Hooks.on("updateChatMessage", resumeWaiting);
 
+  /* Breaking the lock (R2 p.88; plan 6b.2, optional): the targeted vehicle's controller makes a Hide Action before the
+   * missile strikes. Each attempt is admitted in the round queue (refused once the Turn is ending) and reserved on the
+   * launch, `breaks.<n> = { required, state: reserved|done|void, actorUuid, dice, tn }`, its required successes frozen
+   * then: the missile's Intelligence, +2 per earlier attempt on this launch. Phase 0 (missileArm) waits for a reserved
+   * attempt and honours `lockBroken`. Part 3a's Hide TEST, never its chase outcome. */
+  gmOp("missileBreakStart", async ({ holderUuid, launchId }, user) => {
+    if (!r2Option("r2BreakLock")) throw new Error("breaking a missile's lock is an optional rule (Rigger 2 p.88): turn it on in the system settings");
+    const holder = fromUuidSync(holderUuid), l0 = launchesOf(holder)[launchId];
+    if (!l0) throw new Error("no such launch");
+    const combat = game.combats.get(l0.combatId), target = fromUuidSync(l0.targetUuid);
+    if (!combat || target?.type !== "vehicle") throw new Error("only a targeted vehicle can break a missile's lock (Rigger 2 p.88)");
+    const test = await (await import("./chase.mjs")).missileHideTest(combat, target, l0.sourceVehicleUuid || holderUuid);
+    if (!user.isGM && !test.actor?.testUserPermission(user, "OWNER")) throw new Error("only the targeted vehicle's controller hides from the missile");
+    return enqueueAttack(`round:${combat.id}`, () => hq(holderUuid, async () => {
+      if (combat.getFlag("sr2e", "roundTransition") || combat.round !== l0.round) throw new Error("the missile is striking: too late to break its lock (Rigger 2 p.88)");
+      const l = launchesOf(holder)[launchId];
+      if (l?.state !== "launched") throw new Error(`this missile is ${l?.state}`);
+      if (l.lockBroken) throw new Error("its lock is already broken");
+      const breaks = l.breaks ?? {};
+      if (Object.values(breaks).some(b => b.state === "reserved")) throw new Error("roll the attempt already made first");
+      const n = Object.keys(breaks).length;
+      const b = { required: (Number(l.payload.guided?.intelligence) || 0) + 2 * n, state: "reserved", actorUuid: test.actor.uuid, dice: test.dice, tn: test.tn, at: Date.now() };
+      await holder.update({ [`flags.sr2e.launches.${launchId}.breaks.${n}`]: b });
+      return { n, ...b, parts: test.parts };
+    }));
+  });
+  gmOp("missileBreakRoll", async ({ holderUuid, launchId, n, messageId }, user) => {
+    const holder = fromUuidSync(holderUuid);
+    return hq(holderUuid, async () => {
+      const l = launchesOf(holder)[launchId], b = l?.breaks?.[n];
+      if (b?.state !== "reserved") throw new Error("that attempt is already settled");
+      if (!user.isGM && !fromUuidSync(b.actorUuid)?.testUserPermission(user, "OWNER")) throw new Error("not your attempt");
+      const msg = game.messages.get(messageId), test = msg?.flags?.sr2e?.test, bind = msg?.flags?.sr2e?.missileBreak;
+      const base = (test?.dice ?? []).filter(d => d.sourceKey === "base").length;
+      if (!test || test.actorUuid !== b.actorUuid || bind?.holderUuid !== holderUuid || bind.launchId !== launchId || Number(bind.n) !== Number(n)
+        || (Number(test.baseTn) || 0) < b.tn || base > b.dice || (test.dice ?? []).some(d => d.sourceKey === "misc"))
+        throw new Error(`that isn't this attempt's Hide Test (${b.dice} dice vs TN ${b.tn})`);
+      const { testTotalSuccesses } = await import("./rules/sr2e-rules.mjs");
+      const successes = testTotalSuccesses(test), broken = successes >= b.required;
+      const upd = { [`flags.sr2e.launches.${launchId}.breaks.${n}`]: { ...b, state: "done", successes, messageId } };
+      if (broken) upd[`flags.sr2e.launches.${launchId}.lockBroken`] = { n: Number(n), messageId };
+      await holder.update(upd);
+      await card(holder, `<strong>${esc(fromUuidSync(l.targetUuid)?.name)} hides from the ${esc(l.payload.ammoName)}</strong>: ${successes} success${successes === 1 ? "" : "es"}
+        against ${b.required} needed — ${broken ? "<strong>the lock is broken; the missile will miss</strong>" : "it doesn't shake the missile"} (Rigger 2 p.88).`);
+      return { successes, required: b.required, broken };
+    });
+  });
+  // The GM voids an attempt nobody will roll (the Turn waits for reserved attempts).
+  gmOp("missileBreakVoid", async ({ holderUuid, launchId, n }, user) => {
+    if (!user.isGM) throw new Error("GM only");
+    const holder = fromUuidSync(holderUuid);
+    return hq(holderUuid, async () => {
+      if (launchesOf(holder)[launchId]?.breaks?.[n]?.state !== "reserved") throw new Error("that attempt is already settled");
+      await holder.update({ [`flags.sr2e.launches.${launchId}.breaks.${n}.state`]: "void" });
+      return true;
+    });
+  });
+
   Hooks.on("renderChatMessageHTML", (message, html) => {
+    const lb = message.getFlag("sr2e", "missileLaunched");
+    if (lb) html.querySelectorAll?.(".sr2e-missile-break").forEach(b => b.addEventListener("click", (ev) => { ev.preventDefault(); breakLock(lb).catch(err => ui.notifications.warn(`SR2E | ${err.message}`)); }));
     const m = message.getFlag("sr2e", "missilePhase0");
     if (!m) return;
     html.querySelectorAll?.(".sr2e-missile-roll").forEach(b => b.addEventListener("click", (ev) => { ev.preventDefault(); rollPhase0(m).catch(err => ui.notifications.warn(`SR2E | ${err.message}`)); }));
@@ -215,10 +283,13 @@ async function finishLaunch(combat, a, user) {
   await recordLaunch(holder, { ...a, by: user.id }, receipt.payload, combat);
   await admit(combat, a.round, a.launchId, "launched");
   const target = fromUuidSync(a.targetUuid);
+  const breakable = r2Option("r2BreakLock") && target?.type === "vehicle";
   await card(holder, `<strong>🚀 ${esc(receipt.payload.ammoName)} launched at ${esc(target?.name)}</strong>
     (${a.mode === "fireAndForget" ? "fire-and-forget" : a.mode === "indirect" ? "indirect fire: the spotter keeps the target designated, +2 to their other tests"
       : "continuous lock: no other targets for the gunner, +2 to this vehicle's Driving Tests"}).
-    It strikes at the end of the Combat Turn (Phase 0, Rigger 2 p.59).`);
+    It strikes at the end of the Combat Turn (Phase 0, Rigger 2 p.59).${breakable ? `
+    <div class="sr2e-karma-actions"><button type="button" class="sr2e-resist-btn sr2e-missile-break" title="Complex Action for ${esc(target.name)}'s controller: a Hide Test; successes ≥ the missile's Intelligence (+2 per earlier attempt) break the lock (Rigger 2 p.88)">🫥 Break the lock</button></div>` : ""}`,
+    breakable ? { sr2e: { missileLaunched: { holderUuid: holder.uuid, launchId: a.launchId } } } : {});
   return true;
 }
 
@@ -379,3 +450,14 @@ async function editExposures(m) {
 
 /** The continuous-lock flag a launch carries: the lock's own record (its generations), for the Phase 0 re-check. */
 export const lockSnapshot = (vehicle, target) => vehicle?.getFlag("sr2e", "locks")?.[followId(target.uuid)] ?? null;
+
+/** The target's controller: reserve an attempt, roll its Hide Test card, settle it (R2 p.88; 6b.2). */
+async function breakLock({ holderUuid, launchId }) {
+  const b = await gmCall("missileBreakStart", { holderUuid, launchId });
+  const actor = fromUuidSync(b.actorUuid), l = launchesOf(fromUuidSync(holderUuid))[launchId];
+  const res = await actor.rollSuccessTest(b.dice, b.tn, { label: `Hide from the ${l?.payload?.ammoName ?? "missile"}: ${b.required} successes break its lock (Rigger 2 p.88)`,
+    sourceLabel: "Driving", flags: { sr2e: { missileBreak: { holderUuid, launchId, n: b.n } } } });
+  if (!res?.testMessageId) return;
+  const r = await gmCall("missileBreakRoll", { holderUuid, launchId, n: b.n, messageId: res.testMessageId });
+  ui.notifications.info(r.broken ? "The lock is broken: the missile will miss." : `${r.successes} of ${r.required}: the missile keeps its lock.`);
+}
