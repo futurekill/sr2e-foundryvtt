@@ -20419,7 +20419,7 @@ function stubWorldSettings(keys) {
             await pc.update({ "system.linkedVehicles": [V.uuid] });
             await call("control", { characterUuid: pc.uuid, vehicleUuid: V.uuid, on: true });
             const card = (attempt, liveSum, faces) => withFaces(faces, () => pc.rollSuccessTest(5, 5 + 2 * attempt, { label: "Quench FP",
-              flags: { sr2e: { ew: { kind: "footprint", vehicle: V.uuid, attempt, liveSum } } } })).then(r => r.testMessageId);
+              flags: { sr2e: { ew: { kind: "footprint", vehicle: V.uuid, attempt, liveSum, sig: S.footprintOf(V).sig } } } })).then(r => r.testMessageId);
             let err = null;
             try { await call("footprintReduce", { vehicleUuid: V.uuid, messageId: await card(0, fp.liveSum + 1, [1, 1, 1, 1, 1]) }); } catch (e) { err = e.message; }
             assert.match(err ?? "", /not counted/, "rolled for other transmitters: not counted");
@@ -20498,8 +20498,10 @@ function stubWorldSettings(keys) {
             assert.equal(max, 9, "ECM 6: Flux 9");
             err = null; try { await call("barrageStart", { vehicleUuid: J.uuid, flux: max + 1, targetDeckUuids: [dA.uuid] }); } catch (e) { err = e.message; }
             assert.match(err ?? "", /Flux/, "no more Flux than the ECM has");
-            const out = await call("barrageStart", { vehicleUuid: J.uuid, flux: 9, targetDeckUuids: [dA.uuid] });
+            const out = await call("barrageStart", { vehicleUuid: J.uuid, flux: 9, targetDeckUuids: [dA.uuid], eventId: "qbarrage0001" });
             assert.equal(out.boxes, 3);
+            const again = await call("barrageStart", { vehicleUuid: J.uuid, flux: 9, targetDeckUuids: [dA.uuid], eventId: "qbarrage0001" });
+            assert.ok(again.repeated, "a retried request applies nothing twice");
             for (const ch of ["command", "simsense", "system"]) assert.equal(EWX.channelBoxesOf(RCN.netOf(dA), ch), 3, `3 boxes on ${ch}, no Interception Test`);
             assert.equal(S.baseSignature(J), 2, "4 − ⌊9 ÷ 2⌋ = 0 → the floor of 2");
             const O = await mk("Quench Barrage Observer", {});
@@ -20608,11 +20610,9 @@ function stubWorldSettings(keys) {
             assert.match(err ?? "", /Hide Test/, "a card below its TN is refused");
             const r1 = await call("missileBreakRoll", { ...args, n: b1.n, messageId: await roll(b1, true) });   // every die a success
             assert.ok(r1.broken, `${r1.successes} ≥ 4`);
+            assert.equal(M.launchesOf(Sh).L1.state, "lost", "the missile misses at once: the Turn needn't wait for Phase 0");
             err = null; try { await call("missileBreakStart", args); } catch (e) { err = e.message; }
-            assert.match(err ?? "", /already broken/, "no attempts after a broken lock");
-            const armed = await call("missileArm", { ...args, runner: "q" });
-            assert.equal(armed.state, "lost", "the missile misses");
-            assert.equal(M.launchesOf(Sh).L1.state, "lost");
+            assert.match(err ?? "", /lost|broken/, "no attempts after a broken lock");
           } finally { CONFIG.Dice.randomUniform = orig; ON.delete("r2BreakLock"); }
         });
       });
@@ -20652,6 +20652,13 @@ function stubWorldSettings(keys) {
             assert.isFalse(await RCN.crdLinked(crd), "out of the server's range");
             await RCN.rangeSweep(A);
             assert.ok(RCN.netOf(crd).unreachable?.[RCN.vKey(drone.uuid)], "the CRD loses the network: every drone out of reach");
+            // Back in range, then the server deleted: no link at all.
+            await scene.tokens.find(t => t.actorId === A.id).delete();   // (a token move goes through the movement rules)
+            await scene.createEmbeddedDocuments("Token", [{ actorId: A.id, actorLink: true, x: 100, y: 100, name: A.name }]);
+            assert.isTrue(await RCN.crdLinked(crd), "back within the server's range");
+            await server.delete();
+            assert.isFalse(await RCN.crdLinked(crd), "a deleted server is no link");
+            assert.isFalse(await RCN.reachable(crd, drone), "and the CRD reaches no drone");
           } finally { ON.delete("r2CrdServer"); await scene.delete(); }
         });
       });

@@ -320,10 +320,13 @@ export function barrageEcm(vehicle) {
  */
 export function footprintOf(vehicle) {
   if (vehicle?.type !== "vehicle" || !r2Option("r2Footprint")) return null;
-  const liveSum = transmitters(vehicle).filter(t => t.on && FOOTPRINT_KINDS.includes(t.kind)).reduce((n, t) => n + (txFlux(vehicle, t)?.flux ?? 0), 0);
+  const live = transmitters(vehicle).filter(t => t.on && FOOTPRINT_KINDS.includes(t.kind)).map(t => ({ id: t.id, flux: txFlux(vehicle, t)?.flux ?? 0 }));
+  const liveSum = live.reduce((n, t) => n + t.flux, 0);
+  // Which transmitters, at which Flux and device generation: a card binds to this (code review 6b r1 #9).
+  const sig = live.map(t => `${t.id}:${t.flux}:${devGen(vehicle, t.id)}`).sort().join("|");
   const st = vehicle.getFlag("sr2e", "footprint") ?? {};
   const flux = footprintFlux(liveSum, st.ops ?? []);
-  return { liveSum, flux, rating: footprintRating(flux), attempts: Number(st.attempts) || 0, ops: st.ops ?? [] };
+  return { liveSum, sig, flux, rating: footprintRating(flux), attempts: Number(st.attempts) || 0, ops: st.ops ?? [] };
 }
 
 /* ── GM: rolling ECM / ECCM / ED / ECD as needed (p.31–32) ────────────────────────────────────────────────── */

@@ -99,7 +99,7 @@ export class SensorPanel extends HandlebarsApplicationMixin(ApplicationV2) {
     if (!op) return warn(`${v.name} has no rigger at the controls`);
     const tn = A.footprintReduceTn(fp.rating, fp.attempts);
     const id = await EWX.rollEwCard(op, { kind: "footprint", dice: EWX.ewMaxDice(op), tn, label: `Reduce ${v.name}'s Footprint (Electronic Warfare vs ${tn}, Rigger 2 p.87)`,
-      extra: { vehicle: v.uuid, attempt: fp.attempts, liveSum: fp.liveSum } });
+      extra: { vehicle: v.uuid, attempt: fp.attempts, liveSum: fp.liveSum, sig: fp.sig } });
     if (id) return gmCall("footprintReduce", { vehicleUuid: v.uuid, messageId: id }).catch(warn);
   }
   /** Barrage jamming (R2 p.90; 6b.7): how much of the ECM's Flux, and which opponents' networks (in range). */
@@ -118,7 +118,7 @@ export class SensorPanel extends HandlebarsApplicationMixin(ApplicationV2) {
         ${[...decks.values()].map(d => `<label style="display:block"><input type="checkbox" name="d" value="${d.uuid}"> ${esc(RC.deckActor(d)?.name ?? "")}: ${esc(d.name)}</label>`).join("") || "<p>No other network is transmitting.</p>"}`,
       ok: { label: "Jam", callback: (_e, b) => ({ flux: Number(b.form.elements.flux.value) || 0,
         targetDeckUuids: [...b.form.querySelectorAll('input[name="d"]:checked')].map(i => i.value) }) }, rejectClose: false }).catch(() => null);
-    if (pick) return gmCall("barrageStart", { vehicleUuid: v.uuid, ...pick }).catch(warn);
+    if (pick) return gmCall("barrageStart", { vehicleUuid: v.uuid, ...pick, eventId: foundry.utils.randomID(16) }).catch(warn);
   }
   static #barrageEnd() { return gmCall("barrageEnd", { vehicleUuid: this.vehicle.uuid }).catch(warn); }
   static #footprintClear() { return gmCall("footprintClear", { vehicleUuid: this.vehicle.uuid }).catch(warn); }

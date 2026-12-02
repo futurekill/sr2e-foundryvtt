@@ -102,7 +102,7 @@ export function registerMissiles() {
       }
       if (l.state !== "launched") throw new Error(`this missile is ${l.state}`);
       // Breaking the lock (R2 p.88; 6b.2): an admitted attempt settles first; a broken lock means the missile misses.
-      if (Object.values(l.breaks ?? {}).some(b => b.state === "reserved")) throw new Error("the target's attempt to break the lock is still to be rolled (Rigger 2 p.88)");
+      if (r2Option("r2BreakLock") && Object.values(l.breaks ?? {}).some(b => b.state === "reserved")) throw new Error("the target's attempt to break the lock is still to be rolled (Rigger 2 p.88)");
       if (l.lockBroken) {
         await holder.update({ [`flags.sr2e.launches.${launchId}.state`]: "lost" });
         await card(holder, `<strong>${esc(l.payload.ammoName)}: lock broken</strong> — the missile misses ${esc(fromUuidSync(l.targetUuid)?.name)} (Rigger 2 p.88).`);
@@ -216,10 +216,18 @@ export function registerMissiles() {
       if (l.lockBroken) throw new Error("its lock is already broken");
       const breaks = l.breaks ?? {};
       if (Object.values(breaks).some(b => b.state === "reserved")) throw new Error("roll the attempt already made first");
+      // A Complex Action (p.88): on the controller's own Initiative turn, one attempt per turn (the GM may override).
+      if (!user.isGM && combat.started) {
+        const cur = combat.combatant?.actor?.uuid;
+        if (cur && ![test.actor.uuid, target.uuid].includes(cur)) throw new Error("hide from the missile on your own Initiative turn (a Complex Action, Rigger 2 p.88)");
+        if (Object.values(breaks).some(x => x.state !== "void" && x.actorUuid === test.actor.uuid && x.round === combat.round && x.turn === combat.turn))
+          throw new Error("one attempt per action: wait for your next turn (Rigger 2 p.88)");
+      }
       const n = Object.keys(breaks).length;
       // +2 per earlier attempt actually made (a voided reservation was never rolled).
       const made = Object.values(breaks).filter(x => x.state === "done").length;
-      const b = { required: (Number(l.payload.guided?.intelligence) || 0) + 2 * made, state: "reserved", actorUuid: test.actor.uuid, dice: test.dice, tn: test.tn, at: Date.now() };
+      const b = { required: (Number(l.payload.guided?.intelligence) || 0) + 2 * made, state: "reserved", actorUuid: test.actor.uuid, dice: test.dice, tn: test.tn,
+        round: combat.round, turn: combat.turn, at: Date.now() };
       await holder.update({ [`flags.sr2e.launches.${launchId}.breaks.${n}`]: b });
       await card(holder, `<strong>${esc(target.name)} tries to break the ${esc(l.payload.ammoName)}'s lock</strong> (attempt ${n + 1}): a Hide Test,
         ${b.dice} dice vs TN ${b.tn}, ${b.required} successes needed (Rigger 2 p.88). The missile strikes after it is rolled.
@@ -229,6 +237,7 @@ export function registerMissiles() {
     }));
   });
   gmOp("missileBreakRoll", async ({ holderUuid, launchId, n, messageId }, user) => {
+    if (!r2Option("r2BreakLock")) throw new Error("breaking a missile's lock is an optional rule (Rigger 2 p.88)");
     const holder = fromUuidSync(holderUuid);
     return hq(holderUuid, async () => {
       const l = launchesOf(holder)[launchId], b = l?.breaks?.[n];
@@ -242,10 +251,14 @@ export function registerMissiles() {
       const { testTotalSuccesses } = await import("./rules/sr2e-rules.mjs");
       const successes = testTotalSuccesses(test), broken = successes >= b.required;
       const upd = { [`flags.sr2e.launches.${launchId}.breaks.${n}`]: { ...b, state: "done", successes, messageId } };
-      if (broken) upd[`flags.sr2e.launches.${launchId}.lockBroken`] = { n: Number(n), messageId };
+      // A broken lock settles the launch as a miss at once (code review 6b r1 #1): the Turn needn't wait for Phase 0.
+      if (broken) Object.assign(upd, { [`flags.sr2e.launches.${launchId}.lockBroken`]: { n: Number(n), messageId },
+        [`flags.sr2e.launches.${launchId}.state`]: "lost" });
       await holder.update(upd);
       await card(holder, `<strong>${esc(fromUuidSync(l.targetUuid)?.name)} hides from the ${esc(l.payload.ammoName)}</strong>: ${successes} success${successes === 1 ? "" : "es"}
-        against ${b.required} needed — ${broken ? "<strong>the lock is broken; the missile will miss</strong>" : "it doesn't shake the missile"} (Rigger 2 p.88).`);
+        against ${b.required} needed — ${broken ? "<strong>the lock is broken: the missile misses</strong>" : "it doesn't shake the missile"} (Rigger 2 p.88).`);
+      // The closing stage may be waiting on this launch or attempt: let it go on (the card above also wakes it).
+      for (const c of game.combats.contents) if (c.getFlag("sr2e", "roundTransition")) c.resumeRound?.();
       return { successes, required: b.required, broken };
     });
   });

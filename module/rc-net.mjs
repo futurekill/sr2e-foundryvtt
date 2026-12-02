@@ -93,7 +93,9 @@ export const soleDeckId = (actor) => { const d = (actor?.items ?? []).filter(isR
 
 /** Reachability (5a.1): the vehicle within the deck's range from its holder; an unknown distance counts as reachable. */
 export async function reachable(deck, vehicle) {
-  const server = serverOf(deck), holder = deckActor(server ?? deck);   // a served CRD's range is centred on the server (R2 p.90)
+  // A served CRD out of its server's range, or whose server is gone, reaches nothing (R2 p.90; code review 6b r1 #3, #4).
+  if (servedConfigured(deck) && !(await crdLinked(deck))) return false;
+  const holder = txActor(deck);   // a served CRD's range is centred on the server (R2 p.90)
   if (!holder || !vehicle || holder === vehicle || isCcss(deck)) return true;   // a CCSS reaches its whole site
   const { distanceBetween } = await import("./vehicle-sensors.mjs");
   const d = distanceBetween(holder, vehicle);
@@ -271,12 +273,12 @@ const combatNow = () => { const c = game.combat; return c?.started ? { combatId:
  */
 export async function rangeSweep(actor) {
   if (!game.users.activeGM?.isSelf || !isRigger2() || !actor) return;
-  const decks = rcIndex().decks.filter(d => deckActor(d) === actor || deckActor(serverOf(d)) === actor
+  const decks = rcIndex().decks.filter(d => deckActor(d) === actor || (serverOf(d) && deckActor(serverOf(d)) === actor)
     || Object.values(netOf(d)?.affiliated ?? {}).some(a => a.uuid === actor.uuid));
   for (const deck of decks) await rcQueue(async () => {
     const net = freshNet(deck), out = {};
     // A CRD out of its server's range loses the network (R2 p.90): every drone out of reach, a jumped-in rigger dumped.
-    const lost = !!serverOf(deck) && !(await crdLinked(deck));
+    const lost = servedConfigured(deck) && !(await crdLinked(deck));
     for (const [k, a] of Object.entries(net.affiliated)) {
       const v = fromUuidSync(a.uuid);
       if (v && (lost || !(await reachable(deck, v)))) out[k] = true;
@@ -302,6 +304,9 @@ export async function rcValidate(actor) {
   if (!game.users.activeGM?.isSelf || !isRigger2() || !actor) return;
   const asOperator = rcIndex().byOperator.get(actor.uuid) ?? [];
   const held = rcIndex().decks.filter(d => deckActor(d) === actor);
+  // A served CRD whose server is gone loses its network at once (code review 6b r1 #4): sweep its holder.
+  for (const crd of rcIndex().decks.filter(d => servedConfigured(d) && !serverOf(d) && deckActor(d) && deckActor(d) !== actor))
+    await rangeSweep(deckActor(crd));
   if (!asOperator.length && !held.length) return;
   await rcQueue(async () => {
     for (const deck of asOperator) {
@@ -666,6 +671,8 @@ export function registerRcNet() {
    * Non-Matrix Programming card reserves its memory on the deck's Storage Memory; the GM marks it ready once the hours
    * have passed; a Free Action makes it the chosen drones' standing order with no Comprehension Test. */
   const programsOn = () => { if (!r2Option("r2Preprogrammed")) throw new Error("pre-programmed commands are an optional rule (Rigger 2 p.89): turn it on in the system settings"); };
+  // Acting on a CONNECTED network is the live operator's (or the GM's), not merely the deck's owner's (code review 6b r1 #5).
+  const operatorOnly = (net, user) => { if (!user.isGM && !fromUuidSync(net.operator ?? "")?.testUserPermission(user, "OWNER")) throw new Error("only the network's operator does that"); };
   const programOf = (net, id) => { const p = net.programs?.[id]; if (!p) throw new Error("no such program"); return p; };
   gmOp("rcProgramPropose", ({ deckUuid, text = "" }, user) => rcQueue(async () => {
     programsOn();
@@ -717,6 +724,7 @@ export function registerRcNet() {
     return save(deck, net);
   }));
   gmOp("rcProgramErase", ({ deckUuid, id }, user) => rcQueue(async () => {
+    programsOn();
     const deck = load(deckUuid, user), net = freshNet(deck);
     programOf(net, id);
     delete net.programs[id];
@@ -728,6 +736,7 @@ export function registerRcNet() {
     const deck = load(deckUuid, user), net = freshNet(deck), p = programOf(net, id);
     if (p.state !== "ready") throw new Error("that command isn't ready");
     if (net.connection?.state !== "connected") throw new Error("connect the deck first");
+    operatorOnly(net, user);
     if (carrierLostOf(net, "command", backupOf(net))) throw new Error("the command carrier is lost: the drones keep their last orders until you reconnect (Rigger 2 p.71–72)");
     const vs = vehicleUuids.map(u => fromUuidSync(u));
     if (!vs.length || vs.some(v => v?.type !== "vehicle")) throw new Error("choose the drones");
@@ -750,6 +759,7 @@ export function registerRcNet() {
     const deck = load(deckUuid, user), net = freshNet(deck);
     if (isCcss(deck)) throw new Error("a security system is hardwired: no radio channels (Rigger 2 p.79)");
     if (net.connection?.state !== "connected") throw new Error("connect the deck first");
+    operatorOnly(net, user);
     if (from) {
       const why = backupRefusal(net, from, to);
       if (why) throw new Error(why);
@@ -816,10 +826,18 @@ export function netLimits(deck) {
   const l = deckLimits(deckRating(deck));
   return serverOf(deck) ? { subscribers: Math.max(0, l.subscribers - 1), affiliated: Math.max(0, l.affiliated - 1) } : l;
 }
-/** The CRD's holder within its server's range (an unknown distance counts as in range, as everywhere in Part 5). */
+/** A CRD configured to run on a server while the option is on (the server may be gone). */
+export const servedConfigured = (deck) => !!netOf(deck)?.server && r2Option("r2CrdServer");
+/** Where a network transmits from: a served CRD's server, else the deck's holder (R2 p.90). */
+export const txActor = (deck) => deckActor(serverOf(deck) ?? deck);
+/**
+ * The CRD's holder within its server's range (an unknown distance counts as in range, as everywhere in Part 5). A
+ * configured server that is gone (deleted, or no longer a deck) is no link at all (code review 6b r1 #4).
+ */
 export async function crdLinked(deck) {
+  if (!servedConfigured(deck)) return true;
   const server = serverOf(deck);
-  if (!server) return true;
+  if (!server) return false;
   const { distanceBetween } = await import("./vehicle-sensors.mjs");
   const d = distanceBetween(deckActor(deck), deckActor(server));
   if (d == null) return true;

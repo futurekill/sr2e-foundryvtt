@@ -68,7 +68,8 @@ function makeStep(c, kind, edits, dumps = []) {
     edit(after);
     WORK?.set(uuid, after);
     const ops = [];
-    for (const path of ["operator", "connection", "primary", "contests", "carriers", "channelAuthority", "takenBy", "monitors.system"]) {
+    // The system carrier's monitor, wherever back-up channels put it (code review 6b r1 #2).
+    for (const path of ["operator", "connection", "primary", "contests", "carriers", "channelAuthority", "takenBy", `monitors.${sysOf(before)}`]) {
       const b = foundry.utils.getProperty(before, path), a = foundry.utils.getProperty(after, path);
       if (JSON.stringify(a) === JSON.stringify(b)) continue;
       ops.push(a === undefined ? { path, del: true } : { path, value: foundry.utils.deepClone(a) });

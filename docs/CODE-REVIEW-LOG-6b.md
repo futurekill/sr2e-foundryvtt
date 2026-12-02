@@ -1,0 +1,40 @@
+# Code review log: Part 6b (first release: 6b.1, 6b.2, 6b.4, 6b.5, 6b.6, 6b.7 multi/hot mike/barrage)
+
+## Round 1 — Codex (gpt-6-sol, high), 2026-12-02
+
+**Findings**
+
+- **Broken missile locks can leave the turn waiting.** [module/vehicle-missiles.mjs:244](/Users/jcandalino/Code/foundryvtt/shadowrun/sr2e-foundryvtt/module/vehicle-missiles.mjs:244) records `lockBroken` but leaves the launch in `launched` and does not resume the closing round. After a successful Hide Test, the turn waits until the gunner or GM clicks the Phase 0 attack button. **Fix:** settle the launch as a miss and resume the round when the break succeeds.
+
+- **Interference damage disappears when system rides another carrier.** [module/ew-contest.mjs:71](/Users/jcandalino/Code/foundryvtt/shadowrun/sr2e-foundryvtt/module/ew-contest.mjs:71) journals only `monitors.system`, while line 288 now writes to the routed carrier. With system moved to command, an interference win reports boxes or a takeover, but the boxes are never committed. **Fix:** journal the actual routed monitor path.
+
+- **An out-of-range CRD can reconnect to its drones.** [module/rc-net.mjs:96](/Users/jcandalino/Code/foundryvtt/shadowrun/sr2e-foundryvtt/module/rc-net.mjs:96) checks server-to-drone distance but never CRD-to-server distance. After a range sweep dumps the rigger, `rcJump`, `rcOrder`, and program activation can pass `reachable()` while the CRD remains outside server range. **Fix:** make `reachable()` fail when a served CRD is not linked to its server.
+
+- **Removing a server restores a connected CRD’s standalone network.** [module/rc-net.mjs:806](/Users/jcandalino/Code/foundryvtt/shadowrun/sr2e-foundryvtt/module/rc-net.mjs:806) returns `null` for a missing server, and `crdLinked()` then returns true. Deleting or replacing the server leaves its CRD connected with the CRD’s own rating and Flux instead of losing contact. **Fix:** distinguish a missing configured server from no configured server and disconnect or dump the served network.
+
+- **A deck owner can issue another operator’s programmed orders.** [module/rc-net.mjs:726](/Users/jcandalino/Code/foundryvtt/shadowrun/sr2e-foundryvtt/module/rc-net.mjs:726) uses `load()`, whose `mayRun()` accepts deck or holder ownership. If A owns the vehicle containing a deck operated by B, A can run a ready program on B’s drones without B’s roll or consent; the same permission permits A to move B’s back-up channel at line 750. **Fix:** authorize connected-network actions against the requesting user’s ownership of the live operator, or the GM.
+
+- **Served CRDs use the wrong position for EW range.** [module/ew.mjs:170](/Users/jcandalino/Code/foundryvtt/shadowrun/sr2e-foundryvtt/module/ew.mjs:170) measures interception to the CRD holder, and [line 406](/Users/jcandalino/Code/foundryvtt/shadowrun/sr2e-foundryvtt/module/ew.mjs:406) does the same for barrage. A nearby server with a distant CRD can be incorrectly immune, or a distant server with a nearby CRD can be hit. **Fix:** use the server’s position as a served network’s transmitter position.
+
+- **A barrage retry can apply its boxes twice.** [module/ew.mjs:400](/Users/jcandalino/Code/foundryvtt/shadowrun/sr2e-foundryvtt/module/ew.mjs:400) creates a new ID inside every request and saves each target before recording the barrage on the jammer. If a later target update fails or the client retries after a timeout, earlier targets receive another set of boxes. **Fix:** accept a stable event ID and receipt each target’s application in its `RC.save()` update.
+
+- **Missile Hide has no Complex Action admission.** [module/vehicle-missiles.mjs:212](/Users/jcandalino/Code/foundryvtt/shadowrun/sr2e-foundryvtt/module/vehicle-missiles.mjs:212) checks only that the turn is still open. A controller can finish one failed attempt and immediately start another in the same phase, repeating until the lock breaks. **Fix:** reserve and consume the controller’s Complex Action when admitting each attempt.
+
+- **Footprint cards are not bound to transmitter changes.** [module/ew.mjs:359](/Users/jcandalino/Code/foundryvtt/shadowrun/sr2e-foundryvtt/module/ew.mjs:359) compares only the live Flux sum and attempt count. Replacing or switching transmitters while keeping the same total lets a card rolled for the old configuration apply, contrary to the plan’s generation requirement. **Fix:** bind the card to a transmitter generation and validate it at commit.
+
+- **Several optional mutation handlers omit their setting gate.** [module/vehicle-missiles.mjs:231](/Users/jcandalino/Code/foundryvtt/shadowrun/sr2e-foundryvtt/module/vehicle-missiles.mjs:231), [module/rc-net.mjs:719](/Users/jcandalino/Code/foundryvtt/shadowrun/sr2e-foundryvtt/module/rc-net.mjs:719), and [module/ew.mjs:431](/Users/jcandalino/Code/foundryvtt/shadowrun/sr2e-foundryvtt/module/ew.mjs:431) can respectively settle a lock break, erase a program, or end a barrage after its option is disabled. **Fix:** re-check the corresponding `r2Option(key)` in each mutation handler.
+
+VERDICT: REVISE
+### Claude's response
+All ten taken.
+1. A successful Hide Test sets the launch `lost` in the same update as `lockBroken` and wakes any waiting round.
+2. The interference journal records `monitors.<routed system carrier>`.
+3. `reachable()` fails for a served CRD that isn't linked to its server.
+4. A configured server that is gone is no link (`servedConfigured` vs `serverOf`); `rcValidate` sweeps such CRDs on any item change.
+5. Running a program and moving a channel need the live operator (or the GM).
+6. `txActor()` (the server's holder for a served CRD) is used for interception range and barrage distance.
+7. Barrage takes a client event id; each target gets `barrageHits.<id>` in the same save; a repeat returns `repeated`.
+8. Taken with a lighter admission: the system has no general Complex Action ledger, so an attempt must be on the controller's (or the target vehicle's) Initiative turn, one per turn; the GM may override.
+9. Footprint cards bind to a transmitter signature (id, Flux, device generation).
+10. Gates added to missileBreakRoll, rcProgramErase, barrageEnd; Phase 0 waits for a reserved attempt only while the option is on.
+Quench: r2-advanced 41/41; vehicle-play/r2/chase/vehicles/sensors 97/97. Vitest 1927.

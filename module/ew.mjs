@@ -167,7 +167,7 @@ export const card = (content, actor, extra = {}) => ChatMessage.create({ content
 /** Both decks within the LEAST powerful device's range (p.68; Part 4a.3). An unknown distance counts as in range. */
 async function inRange(a, b) {
   const { distanceBetween } = await import("./vehicle-sensors.mjs");
-  const d = distanceBetween(RC.deckActor(a), RC.deckActor(b));
+  const d = distanceBetween(RC.txActor(a), RC.txActor(b));   // a served CRD transmits from its server (code review 6b r1 #6)
   if (d == null) return true;
   const range = (deck) => { const r = fluxRange(RC.deckFlux(deck)); return typeof r === "object" && r ? r.low : r; };
   const ra = range(a), rb = range(b);
@@ -357,7 +357,7 @@ export function registerEw() {
     const msg = game.messages.get(messageId), test = msg?.flags?.sr2e?.test, ew = msg?.flags?.sr2e?.ew;
     // The card: this vehicle, this attempt, the transmitters as they were (a change since → not counted).
     if (!test || ew?.kind !== "footprint" || test.actorUuid !== op.uuid || ew.vehicle !== vehicle.uuid || num(ew.attempt) !== num(st.attempts)
-      || num(ew.liveSum) !== fp.liveSum) throw new Error("that card wasn't rolled for this vehicle's Footprint as it is now: not counted");
+      || num(ew.liveSum) !== fp.liveSum || ew.sig !== fp.sig) throw new Error("that card wasn't rolled for this vehicle's Footprint as it is now: not counted");
     if ((st.used ?? []).includes(messageId)) throw new Error("that card has already been applied");
     const tn = A.footprintReduceTn(fp.rating, num(st.attempts));
     onlySources(test, ["base", "pool:task", "threat"]);
@@ -385,7 +385,7 @@ export function registerEw() {
    * network in range (standard ranges ÷ 20, R6-2), once, when made; then the jammer's Signature −1 per 2 Flux while
    * its ECM stays on. The jammer chooses the opponents' networks; an unknown distance counts as in range (as interception).
    */
-  gmOp("barrageStart", ({ vehicleUuid, flux, targetDeckUuids = [] }, user) => RC.rcQueue(async () => {
+  gmOp("barrageStart", ({ vehicleUuid, flux, targetDeckUuids = [], eventId = null }, user) => RC.rcQueue(async () => {
     if (!r2Option("r2BarrageJamming")) throw new Error("barrage jamming is an optional rule (Rigger 2 p.90): turn it on in the system settings");
     const S = await import("./vehicle-sensors.mjs"), A = await import("./rules/vehicle-advanced-rules.mjs");
     const vehicle = fromUuidSync(vehicleUuid);
@@ -397,18 +397,21 @@ export function registerEw() {
     const max = Math.floor(num(ecm.flux)), f = Math.floor(num(flux));
     if (f < 1 || f > max) throw new Error(`use 1–${max} points of the ECM's Flux`);
     const std = fluxRange(f), range = A.barrageRange(typeof std === "object" ? null : std), boxes = A.barrageBoxes(f);
-    const id = foundry.utils.randomID(16), lines = [];
+    // One event id from the client (code review 6b r1 #7): a retried request skips every network it already hit.
+    const id = typeof eventId === "string" && /^[A-Za-z0-9]{8,32}$/.test(eventId) ? eventId : foundry.utils.randomID(16), lines = [];
+    if (vehicle.getFlag("sr2e", "barrage")?.id === id) return { id, boxes, range, repeated: true };
     // Every target checked before anything is written.
     const decks = [...new Set(targetDeckUuids)].map(uuid => {
       const deck = fromUuidSync(uuid);
       if (!deck || !RC.isRcDeck(deck) || RC.isCcss(deck)) throw new Error("choose remote control networks (a CCSS is hardwired, Rigger 2 p.79)");
       if (RC.deckActor(deck) === vehicle) throw new Error("that's the jammer's own network");
-      const d = S.distanceBetween(vehicle, RC.deckActor(deck));
+      const d = S.distanceBetween(vehicle, RC.txActor(deck));
       if (d != null && (range == null || d > range)) throw new Error(`${RC.deckActor(deck)?.name}'s network is beyond the barrage's ${range ?? 0} m (Rigger 2 p.90)`);
       return deck;
     });
     for (const deck of decks) {
       const net = RC.freshNet(deck);
+      if (net.barrageHits?.[id]) continue;
       if (net.connection?.state !== "connected") { lines.push(`${esc(deck.name)}: not transmitting`); continue; }
       const parts = [];
       let dumpOf = null;
@@ -417,6 +420,7 @@ export function registerEw() {
         dumpOf ??= r.dumpOf;
         parts.push(`${ch} ${r.line}`);
       }
+      (net.barrageHits ??= {})[id] = true;   // the receipt, in the same update as the boxes
       await RC.save(deck, net);
       await openDump(dumpOf);
       lines.push(`${esc(RC.deckActor(deck)?.name ?? deck.name)}: ${parts.join(", ")}`);
@@ -429,6 +433,7 @@ export function registerEw() {
     return { id, boxes, range };
   }));
   gmOp("barrageEnd", ({ vehicleUuid }, user) => RC.rcQueue(async () => {
+    if (!r2Option("r2BarrageJamming")) throw new Error("barrage jamming is an optional rule (Rigger 2 p.90)");
     const vehicle = fromUuidSync(vehicleUuid);
     if (vehicle?.type !== "vehicle") throw new Error("not a vehicle");
     const rigger = await footprintOperator(vehicle);
