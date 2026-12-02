@@ -20659,6 +20659,8 @@ function stubWorldSettings(keys) {
             await server.delete();
             assert.isFalse(await RCN.crdLinked(crd), "a deleted server is no link");
             assert.isFalse(await RCN.reachable(crd, drone), "and the CRD reaches no drone");
+            for (let i = 0; i < 40 && RCN.netOf(crd)?.connection?.state === "connected"; i++) await new Promise(r => setTimeout(r, 100));
+            assert.equal(RCN.netOf(crd).connection.state, "disconnected", "its network ends when the server is gone");
           } finally { ON.delete("r2CrdServer"); await scene.delete(); }
         });
       });

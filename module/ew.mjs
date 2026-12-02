@@ -175,6 +175,12 @@ async function inRange(a, b) {
   return d <= Math.min(ra, rb);
 }
 
+/** A served CRD out of its server's range (or whose server is gone) transmits nothing: no EW (code review 6b r2 #4). */
+async function mustBeLinked(deck) {
+  if (RC.servedConfigured(deck) && !(await RC.crdLinked(deck))) throw new Error("your CRD has lost its server: out of its range, or the server is gone (Rigger 2 p.90)");
+}
+export { mustBeLinked };
+
 function loadPair(intruderDeckUuid, targetDeckUuid, user) {
   const intruder = fromUuidSync(intruderDeckUuid);
   if (!intruder || !RC.isRcDeck(intruder) || !RC.mayRun(user, intruder)) throw new Error("not your deck");   // a taken network answers to its taker (5b.4)
@@ -411,7 +417,11 @@ export function registerEw() {
     });
     for (const deck of decks) {
       const net = RC.freshNet(deck);
-      if (net.barrageHits?.[id]) continue;
+      const hit = net.barrageHits?.[id];
+      if (hit) {   // applied before: finish a dump that didn't open then (code review 6b r2 #7)
+        if (hit.dump) await openDump({ operator: fromUuidSync(hit.dump.operator), eid: hit.dump.eid }).catch(err => console.warn("SR2E | barrage dump", err));
+        continue;
+      }
       if (net.connection?.state !== "connected") { lines.push(`${esc(deck.name)}: not transmitting`); continue; }
       const parts = [];
       let dumpOf = null;
@@ -420,7 +430,8 @@ export function registerEw() {
         dumpOf ??= r.dumpOf;
         parts.push(`${ch} ${r.line}`);
       }
-      (net.barrageHits ??= {})[id] = true;   // the receipt, in the same update as the boxes
+      // The receipt, in the same update as the boxes; it remembers a pending dump so a replay can open it.
+      (net.barrageHits ??= {})[id] = dumpOf ? { dump: { operator: dumpOf.operator.uuid, eid: dumpOf.eid } } : true;
       await RC.save(deck, net);
       await openDump(dumpOf);
       lines.push(`${esc(RC.deckActor(deck)?.name ?? deck.name)}: ${parts.join(", ")}`);
@@ -621,6 +632,7 @@ export function registerEw() {
   // 5b.1: Signal interception — successes = channels, the named ones first; the GM chooses the rest.
   gmOp("ewIntercept", ({ intruderDeckUuid, targetDeckUuid, messageId }, user) => RC.rcQueue(async () => {
     const { intruder, target, op } = loadPair(intruderDeckUuid, targetDeckUuid, user);
+    await mustBeLinked(intruder);
     const net = RC.freshNet(target);
     if (net.connection?.state !== "connected") throw new Error("that network isn't transmitting (its deck isn't connected)");
     if (!(await inRange(intruder, target))) throw new Error("out of range: both decks must be within the weaker device's range (Rigger 2 p.68)");
@@ -654,6 +666,7 @@ export function registerEw() {
   // Warfare); success alerts it and switches frequencies — every intercept of it is void.
   gmOp("ewRead", ({ intruderDeckUuid, targetDeckUuid, channel, vehicleUuid }, user) => RC.rcQueue(async () => {
     const { intruder, target, op } = loadPair(intruderDeckUuid, targetDeckUuid, user);
+    await mustBeLinked(intruder);
     if (!holdsChannel(intruder, target, channel)) throw new Error(`you haven't intercepted its ${channel} channel`);
     const net = RC.freshNet(target);
     // The system channel reports ONE drone's position, heading, ammunition and damage (p.69; c5b1 r1 #5).
@@ -677,6 +690,7 @@ export function registerEw() {
   // 5b.2: a MIJI exchange — the intruder opens it; both sides roll; it resolves once both are recorded.
   gmOp("ewMijiStart", ({ op: kind, intruderDeckUuid, targetDeckUuid, channel, channels }, user) => RC.rcQueue(async () => {
     const { intruder, target, op } = loadPair(intruderDeckUuid, targetDeckUuid, user);
+    await mustBeLinked(intruder);
     if (kind === "interference") throw new Error("interference is a contest: use Interfere on the deck panel (Rigger 2 p.72)");
     const chs = [...new Set(Array.isArray(channels) && channels.length ? channels.map(String) : [String(channel)])];
     if (chs.length > 1 && !r2Option("r2MultiChannelMiji")) throw new Error("MIJI on several channels at once is the optional rule (Rigger 2 p.90)");
@@ -876,9 +890,11 @@ async function jamChannel(target, net, logical, key, entry, hits) {
 }
 /** Open a pending rig dump (after the network is saved). */
 async function openDump(dumpOf) {
-  if (!dumpOf) return;
+  if (!dumpOf?.operator) return;
   const { reconcileDumps } = await import("./rig-dump.mjs");
-  await dumpOf.operator.update({ [`flags.sr2e.rigDumps.${dumpOf.eid}.state`]: "open" });
+  // Only a dump still pending opens (a replay must never rerun one that ran); reconcile finishes an open one.
+  if (dumpOf.operator.getFlag("sr2e", "rigDumps")?.[dumpOf.eid]?.state === "pending")
+    await dumpOf.operator.update({ [`flags.sr2e.rigDumps.${dumpOf.eid}.state`]: "open" });
   await reconcileDumps(dumpOf.operator);
 }
 

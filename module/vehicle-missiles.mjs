@@ -220,8 +220,11 @@ export function registerMissiles() {
       if (!user.isGM && combat.started) {
         const cur = combat.combatant?.actor?.uuid;
         if (cur && ![test.actor.uuid, target.uuid].includes(cur)) throw new Error("hide from the missile on your own Initiative turn (a Complex Action, Rigger 2 p.88)");
-        if (Object.values(breaks).some(x => x.state !== "void" && x.actorUuid === test.actor.uuid && x.round === combat.round && x.turn === combat.turn))
-          throw new Error("one attempt per action: wait for your next turn (Rigger 2 p.88)");
+        // One attempt per turn across EVERY launch this Turn (code review 6b r2 #8): any holder's records in this combat.
+        const holders = new Set([...game.actors.contents, ...combat.combatants.contents.map(c => c.actor).filter(Boolean)]);
+        const used = [...holders].some(h => Object.values(launchesOf(h)).some(x => x.combatId === combat.id
+          && Object.values(x.breaks ?? {}).some(y => y.state !== "void" && y.actorUuid === test.actor.uuid && y.round === combat.round && y.turn === combat.turn)));
+        if (used) throw new Error("one Hide Action per turn: wait for your next turn (Rigger 2 p.88)");
       }
       const n = Object.keys(breaks).length;
       // +2 per earlier attempt actually made (a voided reservation was never rolled).

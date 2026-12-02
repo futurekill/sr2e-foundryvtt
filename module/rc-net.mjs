@@ -284,8 +284,11 @@ export async function rangeSweep(actor) {
       if (v && (lost || !(await reachable(deck, v)))) out[k] = true;
     }
     const op = lost && net.primary && net.operator ? fromUuidSync(net.operator) : null;
-    if (JSON.stringify(out) === JSON.stringify(net.unreachable ?? {}) && !op) return;
+    // A server that is gone ends the CRD's network outright (code review 6b r2 #4): nothing left to transmit through.
+    const gone = lost && !serverOf(deck) && net.connection?.state === "connected";
+    if (JSON.stringify(out) === JSON.stringify(net.unreachable ?? {}) && !op && !gone) return;
     net.unreachable = out;
+    if (gone) net.connection = { state: "disconnected", gen: num(net.connection.gen) + 1 };
     let eid = null;
     if (op) { const { pendDump } = await import("./rig-dump.mjs"); eid = await pendDump(op, { cause: "crd-out-of-range", deck }); net.primary = null; }
     await save(deck, net);

@@ -14,7 +14,7 @@
 import { gmOp, gmCall } from "./vehicle-play.mjs";
 import * as RC from "./rc-net.mjs";
 import * as EW from "./rules/ew-rules.mjs";
-import { checkCard, card, moduleRating, rollEwCard, holdsChannel } from "./ew.mjs";
+import { checkCard, card, moduleRating, rollEwCard, holdsChannel, mustBeLinked } from "./ew.mjs";
 /** A deck's physical system carrier (back-up channels, R2 p.89: the system channel may ride another). */
 const sysOf = (net) => EW.route(RC.backupOf(net), "system");
 
@@ -220,6 +220,7 @@ export function registerContest() {
     const iNet = RC.netOf(intruder), tNet = RC.netOf(target);
     if (iNet?.connection?.state !== "connected" || !iNet.operator) throw new Error("connect your deck first: its operator makes the tests");
     if (tNet?.connection?.state !== "connected") throw new Error("that network isn't transmitting");
+    await mustBeLinked(intruder);
     const pe = moduleRating(intruder, "protocol-emulation");
     if (!pe) throw new Error("interference needs a protocol emulation module on your deck (Rigger 2 p.72)");
     const j = journal();

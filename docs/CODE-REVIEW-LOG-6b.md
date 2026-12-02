@@ -38,3 +38,19 @@ All ten taken.
 9. Footprint cards bind to a transmitter signature (id, Flux, device generation).
 10. Gates added to missileBreakRoll, rcProgramErase, barrageEnd; Phase 0 waits for a reserved attempt only while the option is on.
 Quench: r2-advanced 41/41; vehicle-play/r2/chase/vehicles/sensors 97/97. Vitest 1927.
+
+## Round 2 — Codex (gpt-6-sol, medium, fix-only), 2026-12-02
+
+Seven findings are fixed: **#1, #2, #3, #5, #6, #9, and #10**. Findings **#4, #7, and #8** remain incomplete; the barrage receipt also introduces a stuck state.
+
+- **#4 — [module/rc-net.mjs:832](/Users/jcandalino/Code/foundryvtt/shadowrun/sr2e-foundryvtt/module/rc-net.mjs:832):** If a CRD’s configured server is deleted, its network remains `connected`, while `txActor()` and `deckFlux()` fall back to the CRD. It can still participate in EW interception using standalone position and Flux. **Fix:** Disconnect a served network when its server is missing, and refuse EW actions while it is unlinked.
+- **#7 — [module/apps/sensor-panel.mjs:121](/Users/jcandalino/Code/foundryvtt/shadowrun/sr2e-foundryvtt/module/apps/sensor-panel.mjs:121):** After a 30-second response timeout, clicking Jam again creates a new event ID; targets hit by the first request can take the boxes again. **Fix:** Retain the event ID for a pending barrage and reuse it on retry.
+- **#7 regression — [module/ew.mjs:414](/Users/jcandalino/Code/foundryvtt/shadowrun/sr2e-foundryvtt/module/ew.mjs:414):** If `RC.save()` succeeds but `openDump()` fails, a retry skips the receipted target, leaving its rigger’s dump pending. **Fix:** Store the dump ID with the target receipt and finish pending dumps when replaying it.
+- **#8 — [module/vehicle-missiles.mjs:223](/Users/jcandalino/Code/foundryvtt/shadowrun/sr2e-foundryvtt/module/vehicle-missiles.mjs:223):** The limit is per launch and does not spend a Complex Action. A controller can attempt Hide against two missiles on the same Initiative turn, or Hide and take another Complex Action. **Fix:** Reserve one shared Complex Action slot for the controller’s turn and check it across actions and launches.
+
+VERDICT: REVISE
+### Claude's response
+- #4: the range sweep DISCONNECTS a served network whose server is gone; interception, reading, MIJI and interference refuse an intruder CRD that is unlinked (`mustBeLinked`).
+- #7: the sensor panel keeps one event id per vehicle until the GM confirms; a target's receipt stores any pending dump, and a replay opens it — `openDump` opens only a dump still `pending`, so a replay never reruns one.
+- #8: taken across launches — one Hide attempt per controller per Initiative turn over every launch in the combat. Rebutted in part: the system keeps no general Complex Action ledger (no other Complex Action is admitted this way); sharing the slot with unrelated actions stays the GM's call, as everywhere else.
+Quench r2-advanced 41/41; Vitest 1927.
