@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.176.0 — 2026-12-02
 
 ### Added — Rigger 2 advanced options, Part 6b continued (R2 p.88–90; docs/PLAN-vehicles-phase2.md)
 - **Partial MIJI** (setting "Rigger 2: partial MIJI", p.90): when another network's deck is out of your device's

@@ -83,3 +83,10 @@ VERDICT: REVISE
 - #1: closed by mutual exclusion rather than deferral. A lock-break attempt is admitted under round → chase → holder (`withMissileRam`) and refused while the missile has a Ram in flight; a Ram is refused while an attempt is reserved (chase begin). Both checks run under the chase queue, so neither can land while the other is pending; the strike's void of a reserved attempt is now unreachable except by GM-forced states.
 - #2: `missileArm` refuses an extended launch and a launch whose extension decision is still owed (option on).
 Quench r2-advanced + vehicle-chase + sensors 92/92.
+
+## Round 4 — Codex (gpt-6-sol, medium, delta only), 2026-12-02
+
+Both Round 3 findings are fixed. Hide admission and Ram admission are serialized through the chase queue, and Phase 0 arming rejects an extended launch or an extension decision still pending. I found no regression in the reviewed paths.
+
+VERDICT: APPROVED
+Converged after 4 rounds. Released as 0.176.0.

@@ -1383,3 +1383,13 @@ server rating/limits/Flux/accessories, out of range or server gone → drones lo
 (vehicle-advanced-rules, ew-rules). Code review log: docs/CODE-REVIEW-LOG-6b.md (8 rounds).
 Manual: on a scene with tokens, open the Sensors window (Footprint line, Barrage jamming…) and a deck panel (Programs,
 Back-up channel…, a CRD's Use a server…); fire a missile at a driven vehicle and use Break the lock on the launch card.
+
+## Rigger 2 partial MIJI and extended-range missiles (Part 6b second half, 0.176.0) — `sr2e.r2-advanced`, `sr2e.vehicle-chase`
+Options r2PartialMiji, r2ExtendedMissiles. Automated: out of the deck's range only drones in range are intercepted and
+MIJI'd; per-drone boxes, lost carriers and captured command; a drone leaving range is free; partial interference takes
+single drones, which go home out of the taker's range (r2-advanced "Partial MIJI"). A launch beyond 2 km joins the chase:
+Intelligence dice, the closing budget, Ram only within it, a landed Ram is the hit, a missed Ram ends the flight, the
+missile leaves play (vehicle-chase "Extended-range missiles"). Code review log: docs/CODE-REVIEW-LOG-6b-part2.md.
+Manual: on a scene with tokens, fire a guided missile at a car 3 km away in a chase; roll its Driver Points and
+closing test from the chase panel; Ram when in reach; check the damage card. Jam a network whose deck is out of range
+while one drone is near you; check the owner's deck panel shows the partial operation.
