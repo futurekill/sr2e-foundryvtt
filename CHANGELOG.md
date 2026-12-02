@@ -8,7 +8,9 @@
   the drones in range are affected: their own tests take the degradation, a channel filled to 10 is lost for them
   alone (meaconing or intrusion then lets you command those drones), and a rigger jumped into one of them can be
   dumped. The owner's deck panel lists each partial operation with **Regenerate** and **Reconnect**. A drone that
-  leaves your range is free of it.
+  leaves your range is free of it. **Interference** works the same way: only the drones in range are fought over, and
+  each drone whose system channel reaches 10 passes to the winner's network — until it leaves the winner's range,
+  when it goes back to its own network.
 
 ### Changed
 - MIJI now needs the target deck within your device's range (p.69, p.90: a network "is susceptible to MIJI only

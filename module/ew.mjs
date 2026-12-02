@@ -199,7 +199,7 @@ async function inRange(a, b) {
 }
 
 /** The intruding device's range in metres: its ECM suite's (jamming with ECM) or its deck's; null = unknown. */
-async function deviceRange(deck, withEcm) {
+export async function deviceRange(deck, withEcm) {
   if (withEcm) {
     const S = await import("./vehicle-sensors.mjs"), owner = RC.deckActor(deck);
     const ecm = S.transmitters(owner).filter(t => t.kind === "ecm" && t.working).sort((a, b) => b.rating - a.rating)[0];
@@ -209,13 +209,13 @@ async function deviceRange(deck, withEcm) {
   return typeof r === "object" && r ? r.low : r;
 }
 /** Within range: an unknown distance or range counts (as interception does); otherwise distance ≤ range. */
-async function withinRange(a, b, range) {
+export async function withinRange(a, b, range) {
   const { distanceBetween } = await import("./vehicle-sensors.mjs");
   const d = distanceBetween(a, b);
   return d == null || range == null || d <= range;
 }
 /** The target network's affiliated drones within the intruding device's range (a known distance only: fail closed). */
-async function dronesInRange(intruder, target, range) {
+export async function dronesInRange(intruder, target, range) {
   const { distanceBetween } = await import("./vehicle-sensors.mjs");
   const from = RC.txActor(intruder), out = [];
   for (const [vk, a] of Object.entries(RC.netOf(target)?.affiliated ?? {})) {

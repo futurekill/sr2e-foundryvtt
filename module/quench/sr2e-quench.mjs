@@ -20747,6 +20747,10 @@ function stubWorldSettings(keys) {
           await scene.createEmbeddedDocuments("Token", [[B, 100], [near, 200], [A, 19000], [far, 19100]].map(([a, x]) => ({ actorId: a.id, actorLink: true, x, y: 100, name: a.name })));
           await scene.view();
           const orig = CONFIG.Dice.randomUniform; CONFIG.Dice.randomUniform = () => 0.2;   // every die a 5
+          // The contest journal is a world setting: stubbed client-side, never written to the world (CLAUDE.md test rule).
+          const EWC = await import("../ew-contest.mjs"), store = { v: {} }, gs = game.settings.get, ss = game.settings.set;
+          game.settings.get = function (ns, k) { return ns === "sr2e" && k === EWC.KEY ? foundry.utils.deepClone(store.v) : gs.call(this, ns, k); };
+          game.settings.set = async function (ns, k, v) { if (ns === "sr2e" && k === EWC.KEY) { store.v = foundry.utils.deepClone(v); return v; } return ss.call(this, ns, k, v); };
           const roll = (actor, kind, dice, tn, extra = {}) => actor.rollSuccessTest(dice, tn, { label: `Quench ${kind}`, flags: { sr2e: { ew: { kind, ...extra } } } }).then(r => r.testMessageId);
           const intercept = () => roll(B, "intercept", 2, 5, { freqGen: 0, target: dA.uuid, named: ["command", "system"] })
             .then(id => call("ewIntercept", { intruderDeckUuid: dB.uuid, targetDeckUuid: dA.uuid, messageId: id }));
@@ -20774,14 +20778,35 @@ function stubWorldSettings(keys) {
             assert.notOk(RCN.lostFor(RCN.netOf(dA), RCN.vKey(far.uuid), "command"), "not the far drone's");
             assert.ok(EWX.commandAuthority(dB, dA, B, RCN.vKey(near.uuid)), "the intruder commands the near drone");
             assert.isNull(EWX.commandAuthority(dB, dA, B, RCN.vKey(far.uuid)), "not the far one");
+            // Partial interference: only the near drone is fought over; at 10 boxes it passes to the intruder's network.
+            await call("rcAffiliate", { deckUuid: dB.uuid, vehicleUuid: near.uuid, on: false }).catch(() => null);
+            let res = null;
+            const trace = [];
+            for (let i = 0; i < 6 && !res?.taken; i++) {
+              const st = await call("ewContestStart", { intruderDeckUuid: dB.uuid, targetDeckUuid: dA.uuid });
+              res = await call("ewContestRoll", { cid: st.cid, xid: st.xid, side: "intruder",
+                messageId: await roll(B, "contest", 2, st.tns.intruder, { cid: st.cid, xid: st.xid, side: "intruder" }) }).catch(e => ({ error: e.message }));
+              trace.push(`#${i} ${st.cid}:${JSON.stringify(res)}`);
+              if (res?.error) break;
+              if (res?.waiting) res = await call("ewContestResolve", { cid: st.cid, xid: st.xid }).catch(e => ({ error: e.message }));
+              trace.push(JSON.stringify(res));
+              if (res?.error) break;
+            }
+            assert.ok(res?.partial && res.taken, `the near drone is taken (${trace.join(" ")})`);
+            assert.ok(RCN.netOf(dB).affiliated[RCN.vKey(near.uuid)]?.taken, "it is on the intruder's network now");
+            assert.notOk(RCN.netOf(dA).affiliated[RCN.vKey(near.uuid)], "and off the owner's");
+            assert.ok(RCN.netOf(dA).affiliated[RCN.vKey(far.uuid)], "the far drone stays");
             // The near drone leaves the intruder's range: free.
             await scene.tokens.find(t => t.actorId === near.id).delete();
             await scene.createEmbeddedDocuments("Token", [{ actorId: near.id, actorLink: true, x: 19200, y: 100, name: near.name }]);
             await RCN.rangeSweep(near);
             assert.equal(EWX.droneTestMod(near), 0, "out of range: free of the MIJI");
             assert.notOk(RCN.lostFor(RCN.netOf(dA), RCN.vKey(near.uuid), "command"), "and its carrier is back");
+            assert.notOk(RCN.netOf(dB).affiliated[RCN.vKey(near.uuid)], "the taken drone leaves the intruder's network");
+            assert.ok(RCN.netOf(dA).affiliated[RCN.vKey(near.uuid)], "and goes home");
           } finally {
             CONFIG.Dice.randomUniform = orig; ON.delete("r2PartialMiji");
+            game.settings.get = gs; game.settings.set = ss;
             if (viewed && viewed !== scene) await viewed.view();
             await scene.delete();
           }

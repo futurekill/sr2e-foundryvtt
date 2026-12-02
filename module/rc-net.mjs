@@ -304,6 +304,15 @@ export async function rangeSweep(actor) {
       for (const phys of Object.keys(p.filled ?? {})) p.filled[phys] = p.filled[phys].filter(vk => keep.includes(vk));
       if (!keep.length) { p.state = "ended"; if (net.bogus) delete net.bogus[aid]; }
     }
+    // Drones taken by a PARTIAL interference go home when they leave the taker's range (R2 p.90; 6b.7).
+    const goHome = [];
+    if (r2Option("r2PartialMiji")) for (const [vk, a] of Object.entries(net.affiliated ?? {})) {
+      if (!a?.taken) continue;
+      const v = fromUuidSync(a.uuid ?? ""), from = txActor(deck);
+      const d = v && from ? (await import("./vehicle-sensors.mjs")).distanceBetween(from, v) : null;
+      if (d != null && a.taken.range != null && d > a.taken.range) goHome.push([vk, a]);
+    }
+    for (const [vk] of goHome) { delete net.affiliated[vk]; if (net.standingOrders) delete net.standingOrders[vk]; if (net.primary === vk) net.primary = null; partialChanged = true; }
     const op = lost && net.primary && net.operator ? fromUuidSync(net.operator) : null;
     // A server that is gone ends the CRD's network outright (code review 6b r2 #4): nothing left to transmit through.
     const gone = lost && !serverOf(deck) && net.connection?.state === "connected";
@@ -313,6 +322,14 @@ export async function rangeSweep(actor) {
     let eid = null;
     if (op) { const { pendDump } = await import("./rig-dump.mjs"); eid = await pendDump(op, { cause: "crd-out-of-range", deck }); net.primary = null; }
     await save(deck, net);
+    for (const [vk, a] of goHome) {   // back on the network it was taken from, if that network still exists
+      const home = fromUuidSync(a.taken.from ?? "");
+      if (!home || !isRcDeck(home)) continue;
+      const hNet = freshNet(home);
+      hNet.affiliated[vk] = { uuid: a.uuid, since: null, at: Date.now() };
+      if (!(hNet.subscribers ?? []).includes(a.uuid)) hNet.subscribers = [...(hNet.subscribers ?? []), a.uuid];
+      await save(home, hNet);
+    }
     if (eid) { const { reconcileDumps } = await import("./rig-dump.mjs"); await op.update({ [`flags.sr2e.rigDumps.${eid}.state`]: "open" }); await reconcileDumps(op); }
   });
 }

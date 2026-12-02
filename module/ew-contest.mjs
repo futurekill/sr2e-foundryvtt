@@ -14,7 +14,8 @@
 import { gmOp, gmCall } from "./vehicle-play.mjs";
 import * as RC from "./rc-net.mjs";
 import * as EW from "./rules/ew-rules.mjs";
-import { checkCard, card, moduleRating, rollEwCard, holdsChannel, mustBeLinked } from "./ew.mjs";
+import { checkCard, card, moduleRating, rollEwCard, holdsChannel, mustBeLinked, deviceRange, withinRange, dronesInRange } from "./ew.mjs";
+import { r2Option } from "./vehicle-mode.mjs";
 /** A deck's physical system carrier (back-up channels, R2 p.89: the system channel may ride another). */
 const sysOf = (net) => EW.route(RC.backupOf(net), "system");
 
@@ -69,7 +70,8 @@ function makeStep(c, kind, edits, dumps = []) {
     WORK?.set(uuid, after);
     const ops = [];
     // The system carrier's monitor, wherever back-up channels put it (code review 6b r1 #2).
-    for (const path of ["operator", "connection", "primary", "contests", "carriers", "channelAuthority", "takenBy", `monitors.${sysOf(before)}`]) {
+    for (const path of ["operator", "connection", "primary", "contests", "carriers", "channelAuthority", "takenBy", `monitors.${sysOf(before)}`,
+      "partial", "affiliated", "subscribers", "standingOrders"]) {   // the last four: partial interference (R2 p.90; 6b.7)
       const b = foundry.utils.getProperty(before, path), a = foundry.utils.getProperty(after, path);
       if (JSON.stringify(a) === JSON.stringify(b)) continue;
       ops.push(a === undefined ? { path, del: true } : { path, value: foundry.utils.deepClone(a) });
@@ -227,8 +229,17 @@ export function registerContest() {
     let c = contestBetween(intruder.uuid, target.uuid, j);
     if (!c) {
       if (!holdsChannel(intruder, target, "system")) throw new Error("intercept its system channel first (Rigger 2 p.69, p.72)");
+      // Out of the intruding deck's range: only the network's drones in range are fought over (partial, R2 p.90; 6b.7).
+      const range = await deviceRange(intruder, false);
+      let partial = null;
+      if (!(await withinRange(RC.txActor(intruder), RC.txActor(target), range))) {
+        if (!r2Option("r2PartialMiji")) throw new Error("their deck is out of your device's range (Rigger 2 p.69, 90)");
+        const drones = await dronesInRange(intruder, target, range);
+        if (!drones.length) throw new Error("neither their deck nor any of their drones is within your device's range (Rigger 2 p.90)");
+        partial = { drones, range };
+      }
       const cid = foundry.utils.randomID(16);
-      c = j[cid] = { id: cid, a: intruder.uuid, b: target.uuid, state: "open", rev: 0, exchanges: {}, usedCards: {}, steps: [], at: Date.now() };
+      c = j[cid] = { id: cid, a: intruder.uuid, b: target.uuid, state: "open", rev: 0, exchanges: {}, usedCards: {}, steps: [], ...(partial ? { partial } : {}), at: Date.now() };
       makeStep(c, "create", { [c.a]: (n) => { n.contests = [...new Set([...(n.contests ?? []), cid])]; },
                               [c.b]: (n) => { n.contests = [...new Set([...(n.contests ?? []), cid])]; } });
     }
@@ -284,6 +295,7 @@ async function settle(j, c, xid) {
   if (i !== d) {
     const loser = i > d ? x.target : x.initiator, winner = i > d ? x.initiator : x.target;
     const lDeck = fromUuidSync(loser), wDeck = fromUuidSync(winner);
+    if (c.partial && loser === c.b) return settlePartial(j, c, xid, Math.abs(i - d));
     const sys = sysOf(RC.netOf(lDeck)), mon = RC.netOf(lDeck)?.monitors?.[sys] ?? { entries: {} };
     const before = EW.channelBoxes(mon), boxes = EW.appliedBoxes(mon, Math.abs(i - d));
     if (boxes > 0) makeStep(c, "exchange", { [loser]: (net) => {
@@ -301,6 +313,63 @@ async function settle(j, c, xid) {
   await card(`Interference: ${x.intruder.successes} vs ${x.defender.successes} — ${out.boxes ? `${esc(lName)} takes ${out.boxes} box${out.boxes === 1 ? "" : "es"} on its own system channel` : "no effect"}${out.taken ? `; <strong>its network is taken</strong> by ${esc(fromUuidSync(out.winner)?.parent?.name ?? "the winner")} (Rigger 2 p.72)` : ""}.`, null,
     { whisper: ChatMessage.getWhisperRecipients("GM").map(u => u.id) });
   return out;
+}
+
+/**
+ * A PARTIAL contest the target lost (R2 p.90; 6b.7): the net successes go on the system channel of its drones still in
+ * the contest only — one overlay record, `rcNet.partial.c-<cid>` — and each drone whose system channel this takes to 10
+ * passes to the WINNER's network (its affiliation moves, marked `taken`; a rigger jumped into it is dumped). The
+ * contest ends when no drone is left to fight over.
+ */
+async function settlePartial(j, c, xid, hits) {
+  const x = c.exchanges[xid], target = fromUuidSync(c.b), winnerDeck = c.a;
+  const cur = (u) => WORK?.get(u) ?? RC.netOf(fromUuidSync(u));
+  const tNet = cur(c.b), backup = RC.backupOf(tNet), sys = sysOf(tNet), rid = `c-${c.id}`;
+  const rec = tNet?.partial?.[rid];
+  const drones = (rec ? rec.drones : c.partial.drones).filter(vk => tNet?.affiliated?.[vk]);
+  if (!drones.length) { endStep(c, "void"); await saveJournal(j); await applyPending(j); return { void: true }; }
+  const others = { ...(tNet.partial ?? {}) }; delete others[rid];
+  const before = (vk) => EW.channelBoxes(EW.droneMonitors(tNet.monitors, others, vk, backup)[sys]) + (Number(rec?.boxes) || 0);
+  const boxes = Math.min(EW.SIGNAL_BOXES - Math.min(...drones.map(before)), hits);
+  const taken = boxes > 0 ? drones.filter(vk => before(vk) < EW.SIGNAL_BOXES && before(vk) + boxes >= EW.SIGNAL_BOXES) : [];
+  const left = drones.filter(vk => !taken.includes(vk));
+  const op = tNet.operator, wOp = cur(winnerDeck)?.operator ?? null;
+  const dumps = taken.includes(tNet.primary) && op ? [{ actor: op, eid: `pcontest${c.id}`.slice(0, 16), deck: c.b }] : [];
+  makeStep(c, "exchange", {
+    [c.b]: (net) => {
+      net.partial ??= {};
+      net.partial[rid] = { op: "interference", channels: ["system"], attackerKey: winnerDeck, intruderOp: wOp, attackerRating: num(fromUuidSync(winnerDeck)?.system?.rating),
+        drones: left, boxes: Math.min(EW.SIGNAL_BOXES, (Number(rec?.boxes) || 0) + boxes), filled: {}, range: c.partial.range, state: left.length ? "live" : "ended", at: Date.now() };
+      for (const vk of taken) {
+        // Gone from this network: out of every other partial operation on it too.
+        for (const p of Object.values(net.partial)) {
+          p.drones = (p.drones ?? []).filter(k => k !== vk);
+          for (const ph of Object.keys(p.filled ?? {})) p.filled[ph] = p.filled[ph].filter(k => k !== vk);
+          if (!p.drones.length) p.state = "ended";
+        }
+        delete net.affiliated[vk];
+        if (net.standingOrders) delete net.standingOrders[vk];
+        if (net.primary === vk) net.primary = null;
+      }
+    },
+    ...(taken.length ? { [winnerDeck]: (net) => {
+      net.affiliated ??= {};
+      for (const vk of taken) {
+        const uuid = tNet.affiliated[vk]?.uuid;
+        net.affiliated[vk] = { uuid, since: null, at: Date.now(), taken: { from: c.b, cid: c.id, range: c.partial.range } };
+        if (!(net.subscribers ?? []).includes(uuid)) net.subscribers = [...(net.subscribers ?? []), uuid];
+      }
+    } } : {})
+  }, dumps);
+  x.state = "done";
+  if (!left.length) { c.state = "taken"; c.winner = winnerDeck; c.loser = c.b; makeStep(c, "taken", { [c.a]: dropContest(c.id), [c.b]: dropContest(c.id) }); }
+  await saveJournal(j);
+  await applyPending(j);
+  const names = (l) => l.map(vk => esc(fromUuidSync(tNet.affiliated?.[vk]?.uuid ?? "")?.name ?? "?")).join(", ");
+  await card(`Partial interference on ${esc(target?.name)} (Rigger 2 p.72, 90): ${x.intruder.successes} vs ${x.defender.successes} — ${boxes
+    ? `${boxes} box${boxes === 1 ? "" : "es"} on the system channel of ${names(drones)}${taken.length ? `; <strong>${names(taken)} now obey ${esc(fromUuidSync(winnerDeck)?.parent?.name ?? "the winner")}</strong>` : ""}`
+    : "no effect"}.`, null, { whisper: ChatMessage.getWhisperRecipients("GM").map(u => u.id) });
+  return { boxes, taken: taken.length > 0, takenDrones: taken, loser: c.b, winner: winnerDeck, partial: true };
 }
 
 /* ── Client ───────────────────────────────────────────────────────────────────────────────────────────────────── */
