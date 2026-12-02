@@ -20644,6 +20644,7 @@ function stubWorldSettings(keys) {
           let err = null; try { await call("rcServe", { deckUuid: crd.uuid, serverUuid: server.uuid }); } catch (e) { err = e.message; }
           assert.match(err ?? "", /optional rule/, "off: refused");
           ON.add("r2CrdServer");
+          const viewed = game.scenes.viewed;   // restored after: later batches need the scene they found
           const scene = await Scene.create({ name: "Quench CRD", width: 20000, height: 1200, grid: { size: 100, distance: 100, units: "m" } });
           try {
             await call("rcServe", { deckUuid: crd.uuid, serverUuid: server.uuid });
@@ -20674,7 +20675,7 @@ function stubWorldSettings(keys) {
             assert.isFalse(await RCN.reachable(crd, drone), "and the CRD reaches no drone");
             for (let i = 0; i < 40 && RCN.netOf(crd)?.connection?.state === "connected"; i++) await new Promise(r => setTimeout(r, 100));
             assert.equal(RCN.netOf(crd).connection.state, "disconnected", "its network ends when the server is gone");
-          } finally { ON.delete("r2CrdServer"); await scene.delete(); }
+          } finally { ON.delete("r2CrdServer"); if (viewed && viewed !== scene) await viewed.view(); await scene.delete(); }
         });
       });
 
