@@ -18,7 +18,6 @@ const COMPONENT_LABEL = { rangefinder: "rangefinders", ultrasound: "ultrasound",
   lowLight: "low-light", telescopic: "telescopic magnification", thermographic: "thermographic imaging", flareCompensation: "flare compensation" };
 const CONDITIONS = [["highElevation", "High elevation +4"], ["electricalStorm", "Electrical storm −2"], ["encryption", "Encryption −0.5"],
   ["humidAir", "Humid air −0.5"], ["urban", "Urban −1"]];
-const PENDING_BARRAGE = new Map();   // vehicle uuid → the barrage event id not yet confirmed
 const fmtRange = (m) => (m == null ? "no usable range" : m >= 1000 ? `${m / 1000} km` : `${m} m`);
 
 export class SensorPanel extends HandlebarsApplicationMixin(ApplicationV2) {
@@ -120,10 +119,9 @@ export class SensorPanel extends HandlebarsApplicationMixin(ApplicationV2) {
       ok: { label: "Jam", callback: (_e, b) => ({ flux: Number(b.form.elements.flux.value) || 0,
         targetDeckUuids: [...b.form.querySelectorAll('input[name="d"]:checked')].map(i => i.value) }) }, rejectClose: false }).catch(() => null);
     if (!pick) return;
-    // One event id until the GM confirms (code review 6b r2 #7): a retry after a timeout can't apply the boxes twice.
-    const eventId = PENDING_BARRAGE.get(v.uuid) ?? foundry.utils.randomID(16);
-    PENDING_BARRAGE.set(v.uuid, eventId);
-    return gmCall("barrageStart", { vehicleUuid: v.uuid, ...pick, eventId }).then(() => PENDING_BARRAGE.delete(v.uuid)).catch(warn);
+    // An unfinished barrage on the vehicle is resumed by the GM whatever this request says (code review 6b r3 #7).
+    return gmCall("barrageStart", { vehicleUuid: v.uuid, ...pick, eventId: foundry.utils.randomID(16) })
+      .then(r => r?.resumed && ui.notifications.info("An unfinished barrage was completed instead.")).catch(warn);
   }
   static #barrageEnd() { return gmCall("barrageEnd", { vehicleUuid: this.vehicle.uuid }).catch(warn); }
   static #footprintClear() { return gmCall("footprintClear", { vehicleUuid: this.vehicle.uuid }).catch(warn); }

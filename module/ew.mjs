@@ -400,14 +400,17 @@ export function registerEw() {
     if (!user.isGM && !vehicle.testUserPermission(user, "OWNER") && !rigger?.testUserPermission(user, "OWNER")) throw new Error("not your vehicle");
     const ecm = S.barrageEcm(vehicle);
     if (!ecm) throw new Error("barrage jamming needs an ECM suite switched on (Rigger 2 p.32, 90)");
-    const max = Math.floor(num(ecm.flux)), f = Math.floor(num(flux));
-    if (f < 1 || f > max) throw new Error(`use 1–${max} points of the ECM's Flux`);
+    // The barrage is recorded on the jammer FIRST (`state: "applying"`, its Flux and targets), then applied network by
+    // network with a receipt each; any later request — a retry, another client, after a reload — RESUMES an unfinished
+    // one instead of starting another (code review 6b r1 #7, r2 #7, r3 #7).
+    const prev = vehicle.getFlag("sr2e", "barrage"), resume = prev?.state === "applying";
+    const max = Math.floor(num(ecm.flux)), f = resume ? num(prev.flux) : Math.floor(num(flux));
+    if (!resume && (f < 1 || f > max)) throw new Error(`use 1–${max} points of the ECM's Flux`);
     const std = fluxRange(f), range = A.barrageRange(typeof std === "object" ? null : std), boxes = A.barrageBoxes(f);
-    // One event id from the client (code review 6b r1 #7): a retried request skips every network it already hit.
-    const id = typeof eventId === "string" && /^[A-Za-z0-9]{8,32}$/.test(eventId) ? eventId : foundry.utils.randomID(16), lines = [];
-    if (vehicle.getFlag("sr2e", "barrage")?.id === id) return { id, boxes, range, repeated: true };
-    // Every target checked before anything is written.
-    const decks = [...new Set(targetDeckUuids)].map(uuid => {
+    const id = resume ? prev.id : typeof eventId === "string" && /^[A-Za-z0-9]{8,32}$/.test(eventId) ? eventId : foundry.utils.randomID(16), lines = [];
+    if (!resume && prev?.id === id) return { id, boxes, range, repeated: true };
+    // Every target checked before anything is written (a resumed barrage was checked when it began).
+    const decks = resume ? (prev.targets ?? []).map(u => fromUuidSync(u)).filter(Boolean) : [...new Set(targetDeckUuids)].map(uuid => {
       const deck = fromUuidSync(uuid);
       if (!deck || !RC.isRcDeck(deck) || RC.isCcss(deck)) throw new Error("choose remote control networks (a CCSS is hardwired, Rigger 2 p.79)");
       if (RC.deckActor(deck) === vehicle) throw new Error("that's the jammer's own network");
@@ -415,11 +418,12 @@ export function registerEw() {
       if (d != null && (range == null || d > range)) throw new Error(`${RC.deckActor(deck)?.name}'s network is beyond the barrage's ${range ?? 0} m (Rigger 2 p.90)`);
       return deck;
     });
+    if (!resume) await vehicle.update({ "flags.sr2e.barrage": { id, deviceId: ecm.id, deviceGen: ecm.gen, flux: f, targets: decks.map(d => d.uuid), state: "applying", at: Date.now() } });
     for (const deck of decks) {
       const net = RC.freshNet(deck);
       const hit = net.barrageHits?.[id];
       if (hit) {   // applied before: finish a dump that didn't open then (code review 6b r2 #7)
-        if (hit.dump) await openDump({ operator: fromUuidSync(hit.dump.operator), eid: hit.dump.eid }).catch(err => console.warn("SR2E | barrage dump", err));
+        if (hit.dump) await openDump({ operator: fromUuidSync(hit.dump.operator), eid: hit.dump.eid });   // a failure leaves it applying
         continue;
       }
       if (net.connection?.state !== "connected") { lines.push(`${esc(deck.name)}: not transmitting`); continue; }
@@ -436,12 +440,12 @@ export function registerEw() {
       await openDump(dumpOf);
       lines.push(`${esc(RC.deckActor(deck)?.name ?? deck.name)}: ${parts.join(", ")}`);
     }
-    await vehicle.update({ "flags.sr2e.barrage": { id, deviceId: ecm.id, deviceGen: ecm.gen, flux: f, at: Date.now() } });
+    await vehicle.update({ "flags.sr2e.barrage.state": "on" });
     const sig = vehicle.system.effectiveSignature ?? vehicle.system.signature ?? 0;
     await card(`<strong>${esc(vehicle.name)}: barrage jamming</strong> (Rigger 2 p.90) with ${f} Flux of its ${esc(ecm.name)} — range ${range ?? "?"} m;
       all radio and radio-telephone traffic in range is jammed. ${lines.length ? `${lines.join("; ")}.` : "No networks chosen."}
       Its Signature is ${A.barrageSignature(sig, f).signature} while it keeps jamming.`, rigger ?? vehicle);
-    return { id, boxes, range };
+    return { id, boxes, range, ...(resume ? { resumed: true } : {}) };
   }));
   gmOp("barrageEnd", ({ vehicleUuid }, user) => RC.rcQueue(async () => {
     if (!r2Option("r2BarrageJamming")) throw new Error("barrage jamming is an optional rule (Rigger 2 p.90)");

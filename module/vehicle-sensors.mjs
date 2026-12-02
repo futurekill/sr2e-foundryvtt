@@ -303,7 +303,7 @@ export function ewTermOf(observer, target) {
 export function barrageOf(vehicle) {
   if (vehicle?.type !== "vehicle" || !r2Option("r2BarrageJamming")) return null;
   const b = vehicle.getFlag("sr2e", "barrage");
-  if (!b?.deviceId || !activeOf(vehicle, "ecm").some(t => t.id === b.deviceId)) return null;
+  if (!b?.deviceId || b.state === "applying" || !activeOf(vehicle, "ecm").some(t => t.id === b.deviceId)) return null;
   return devGen(vehicle, b.deviceId) === b.deviceGen ? b : null;
 }
 /** The vehicle's best ECM suite that is switched on, for barrage jamming: id, rating, live Flux and range, generation. */

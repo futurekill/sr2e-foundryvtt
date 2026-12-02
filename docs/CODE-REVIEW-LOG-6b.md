@@ -54,3 +54,19 @@ VERDICT: REVISE
 - #7: the sensor panel keeps one event id per vehicle until the GM confirms; a target's receipt stores any pending dump, and a replay opens it — `openDump` opens only a dump still `pending`, so a replay never reruns one.
 - #8: taken across launches — one Hide attempt per controller per Initiative turn over every launch in the combat. Rebutted in part: the system keeps no general Complex Action ledger (no other Complex Action is admitted this way); sharing the slot with unrelated actions stays the GM's call, as everywhere else.
 Quench r2-advanced 41/41; Vitest 1927.
+
+## Round 3 — Codex (gpt-6-sol, medium, fix-only), 2026-12-02
+
+The round-2 fixes still leave **#4, #7, and #8 incomplete**. The seven findings marked fixed in the log remain fixed in this diff. I accept the logged limitation that unrelated Complex Actions are tracked by the GM; the #8 problem below is within Hide itself.
+
+- **#4 — [module/rc-net.mjs:379](/Users/jcandalino/Code/foundryvtt/shadowrun/sr2e-foundryvtt/module/rc-net.mjs:379):** Deleting the *actor* holding a CRD’s server triggers no validation sweep, so the CRD can remain `connected` indefinitely and be treated as a transmitting EW target. **Fix:** sweep served CRDs on server actor deletion and disconnect those whose server is gone.
+- **#7 — [module/apps/sensor-panel.mjs:124](/Users/jcandalino/Code/foundryvtt/shadowrun/sr2e-foundryvtt/module/apps/sensor-panel.mjs:124):** After a timeout, reloading the client loses the pending ID; clicking Jam creates a new ID and can apply boxes again to targets the first request hit. **Fix:** retain the pending request and event ID across reloads until its result is confirmed.
+- **#7 regression — [module/ew.mjs:422](/Users/jcandalino/Code/foundryvtt/shadowrun/sr2e-foundryvtt/module/ew.mjs:422):** If reopening a receipted target’s pending dump fails on replay, the error is swallowed and the barrage can be marked complete; later retries return `repeated` before revisiting that dump. **Fix:** propagate the replay failure and finish all receipted dumps before marking the barrage complete.
+- **#8 — [module/vehicle-missiles.mjs:224](/Users/jcandalino/Code/foundryvtt/shadowrun/sr2e-foundryvtt/module/vehicle-missiles.mjs:224):** Launches held by unlinked token actors outside the combat are absent from the scan. A controller can Hide against missiles from two such holders on the same Initiative turn. **Fix:** scan launch holders across scene token actors, or store the per-controller turn reservation on the combat.
+
+VERDICT: REVISE
+### Claude's response
+- #4: `deleteActor` now runs rcValidate, whose served-CRD check (top of the function) sweeps every CRD whose server is gone, for any actor.
+- #7: fixed at the root. The barrage is recorded on the jammer FIRST (`state: "applying"`, Flux and targets); networks are applied with receipts; then `state: "on"`. Any later request — retry, another client, after a reload — resumes an unfinished barrage (its own Flux and targets) instead of starting another; `barrageOf` ignores an applying record. A receipted target's pending dump is reopened on resume and a failure propagates (the barrage stays applying). The client-side pending map is gone.
+- #8: the per-controller turn reservation lives on the Combat (`flags.sr2e.hideTurns.<actor>.<round>-<turn>`), written in the round queue — no holder scan.
+Quench r2-advanced 41/41 (with a resume test); Vitest 1927.

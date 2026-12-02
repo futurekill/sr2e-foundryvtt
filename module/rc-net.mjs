@@ -377,6 +377,9 @@ export function registerRcNet() {
   const validate = (a) => rcValidate(a).catch(err => console.error("SR2E | rc validate", err));
   Hooks.on("updateActor", (a) => validate(a));
   for (const h of ["createItem", "updateItem", "deleteItem"]) Hooks.on(h, (i) => { if (i.parent instanceof Actor) validate(i.parent); });
+  // A deleted actor may have held a CRD's server: the served-CRD check at the top of rcValidate runs for any actor
+  // (code review 6b r3 #4).
+  Hooks.on("deleteActor", (a) => validate(a));
   registerRcIndexHooks();
   import("./vehicle-sensors.mjs").then(m => { TX = m; });
   setPhaseOwner((v) => networkControllerOf(v));

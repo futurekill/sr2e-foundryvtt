@@ -20502,6 +20502,13 @@ function stubWorldSettings(keys) {
             assert.equal(out.boxes, 3);
             const again = await call("barrageStart", { vehicleUuid: J.uuid, flux: 9, targetDeckUuids: [dA.uuid], eventId: "qbarrage0001" });
             assert.ok(again.repeated, "a retried request applies nothing twice");
+            // An interrupted barrage (left "applying") is resumed by ANY later request, never started again.
+            await J.update({ "flags.sr2e.barrage.state": "applying" });
+            const resumed = await call("barrageStart", { vehicleUuid: J.uuid, flux: 3, targetDeckUuids: [dA.uuid], eventId: "qbarrage0002" });
+            assert.ok(resumed.resumed, "resumed");
+            assert.equal(resumed.id, "qbarrage0001");
+            assert.equal(EWX.channelBoxesOf(RCN.netOf(dA), "command"), 3, "no boxes twice");
+            assert.equal(J.getFlag("sr2e", "barrage").state, "on");
             for (const ch of ["command", "simsense", "system"]) assert.equal(EWX.channelBoxesOf(RCN.netOf(dA), ch), 3, `3 boxes on ${ch}, no Interception Test`);
             assert.equal(S.baseSignature(J), 2, "4 − ⌊9 ÷ 2⌋ = 0 → the floor of 2");
             const O = await mk("Quench Barrage Observer", {});
