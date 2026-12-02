@@ -27,7 +27,7 @@
 - **Breaking missile-target lock** (setting "Rigger 2: breaking missile-target lock", p.88): a missile's launch card
   offers **Break the lock** to the targeted vehicle's controller before Phase 0: a Hide Test (the chase's Hiding TN and
   driver dice; outside a chase, equal Maneuver Scores and normal terrain) needing successes at least the missile's
-  Intelligence, +2 per earlier attempt on that launch. A broken lock: the missile misses. Phase 0 waits for an
+  Intelligence, +2 per earlier attempt rolled on that launch. A broken lock: the missile misses. Phase 0 waits for an
   attempt still to be rolled (the GM can void one).
 
 ## 0.174.0 — 2026-11-27

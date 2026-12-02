@@ -20596,14 +20596,20 @@ function stubWorldSettings(keys) {
             assert.match(err ?? "", /already made/, "one attempt at a time");
             const r0 = await call("missileBreakRoll", { ...args, n: b0.n, messageId: await roll(b0, false) });   // all 1s
             assert.notOk(r0.broken);
+            // A reserved attempt nobody rolls: the GM voids it; it never counts as an attempt.
+            const bv = await call("missileBreakStart", args);
+            assert.ok(game.messages.contents.at(-1)?.getFlag("sr2e", "missileBreakReserved"), "a card with the GM's Void");
+            await call("missileBreakVoid", { ...args, n: bv.n });
             const b1 = await call("missileBreakStart", args);
-            assert.equal(b1.required, 4, "+2 for the second attempt");
+            assert.equal(b1.required, 4, "+2 for the one earlier attempt rolled (not the voided one)");
             err = null; try { await call("missileArm", { ...args, runner: "q" }); } catch (e) { err = e.message; }
             assert.match(err ?? "", /still to be rolled/, "Phase 0 waits for the attempt");
             err = null; try { await call("missileBreakRoll", { ...args, n: b1.n, messageId: await roll({ ...b1, tn: b1.tn - 1 }, false) }); } catch (e) { err = e.message; }
             assert.match(err ?? "", /Hide Test/, "a card below its TN is refused");
             const r1 = await call("missileBreakRoll", { ...args, n: b1.n, messageId: await roll(b1, true) });   // every die a success
             assert.ok(r1.broken, `${r1.successes} ≥ 4`);
+            err = null; try { await call("missileBreakStart", args); } catch (e) { err = e.message; }
+            assert.match(err ?? "", /already broken/, "no attempts after a broken lock");
             const armed = await call("missileArm", { ...args, runner: "q" });
             assert.equal(armed.state, "lost", "the missile misses");
             assert.equal(M.launchesOf(Sh).L1.state, "lost");

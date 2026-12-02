@@ -199,7 +199,7 @@ export function registerMissiles() {
   /* Breaking the lock (R2 p.88; plan 6b.2, optional): the targeted vehicle's controller makes a Hide Action before the
    * missile strikes. Each attempt is admitted in the round queue (refused once the Turn is ending) and reserved on the
    * launch, `breaks.<n> = { required, state: reserved|done|void, actorUuid, dice, tn }`, its required successes frozen
-   * then: the missile's Intelligence, +2 per earlier attempt on this launch. Phase 0 (missileArm) waits for a reserved
+   * then: the missile's Intelligence, +2 per earlier attempt rolled on this launch. Phase 0 (missileArm) waits for a reserved
    * attempt and honours `lockBroken`. Part 3a's Hide TEST, never its chase outcome. */
   gmOp("missileBreakStart", async ({ holderUuid, launchId }, user) => {
     if (!r2Option("r2BreakLock")) throw new Error("breaking a missile's lock is an optional rule (Rigger 2 p.88): turn it on in the system settings");
@@ -217,8 +217,14 @@ export function registerMissiles() {
       const breaks = l.breaks ?? {};
       if (Object.values(breaks).some(b => b.state === "reserved")) throw new Error("roll the attempt already made first");
       const n = Object.keys(breaks).length;
-      const b = { required: (Number(l.payload.guided?.intelligence) || 0) + 2 * n, state: "reserved", actorUuid: test.actor.uuid, dice: test.dice, tn: test.tn, at: Date.now() };
+      // +2 per earlier attempt actually made (a voided reservation was never rolled).
+      const made = Object.values(breaks).filter(x => x.state === "done").length;
+      const b = { required: (Number(l.payload.guided?.intelligence) || 0) + 2 * made, state: "reserved", actorUuid: test.actor.uuid, dice: test.dice, tn: test.tn, at: Date.now() };
       await holder.update({ [`flags.sr2e.launches.${launchId}.breaks.${n}`]: b });
+      await card(holder, `<strong>${esc(target.name)} tries to break the ${esc(l.payload.ammoName)}'s lock</strong> (attempt ${n + 1}): a Hide Test,
+        ${b.dice} dice vs TN ${b.tn}, ${b.required} successes needed (Rigger 2 p.88). The missile strikes after it is rolled.
+        <div class="sr2e-karma-actions"><button type="button" class="sr2e-resist-btn sr2e-missile-break-void" title="GM: nobody will roll this attempt — let the missile strike">✖ Void</button></div>`,
+        { sr2e: { missileBreakReserved: { holderUuid, launchId, n } } });
       return { n, ...b, parts: test.parts };
     }));
   });
@@ -256,6 +262,9 @@ export function registerMissiles() {
 
   Hooks.on("renderChatMessageHTML", (message, html) => {
     const lb = message.getFlag("sr2e", "missileLaunched");
+    const rv = message.getFlag("sr2e", "missileBreakReserved");
+    if (rv) html.querySelectorAll?.(".sr2e-missile-break-void").forEach(b => { if (!game.user.isGM) b.remove();
+      else b.addEventListener("click", (ev) => { ev.preventDefault(); gmCall("missileBreakVoid", rv).catch(err => ui.notifications.warn(`SR2E | ${err.message}`)); }); });
     if (lb) html.querySelectorAll?.(".sr2e-missile-break").forEach(b => b.addEventListener("click", (ev) => { ev.preventDefault(); breakLock(lb).catch(err => ui.notifications.warn(`SR2E | ${err.message}`)); }));
     const m = message.getFlag("sr2e", "missilePhase0");
     if (!m) return;
