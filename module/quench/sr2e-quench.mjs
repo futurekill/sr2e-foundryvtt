@@ -13938,6 +13938,49 @@ function stubWorldSettings(keys) {
         return { aid, inputs, out, successes: r.successes };
       }
 
+      describe("Extended-range missiles (Part 6b.3, R2 p.89)", () => {
+        it("a launch beyond 2 km flies in the chase: Intelligence for its tests, a fixed 1,000 m/turn budget shared by its closing test and the closing stage, Ram only within the budget left; a landed Ram is the hit and the missile leaves play", async function () {
+          this.timeout(90000);
+          const { gmCall } = await mods();
+          const g = game.settings.get;
+          game.settings.get = function (ns, k, ...r) { return ns === "sr2e" && k === "r2ExtendedMissiles" ? true : g.call(this, ns, k, ...r); };
+          try {
+            const { combat, va, vb, A, B } = await chase({ speedA: 100, speedB: 100, distance: 3000 });
+            const gunner = fromUuidSync(ch(combat).entries[B].driver);
+            await vb.update({ "flags.sr2e.launches.LXQUENCH00000001": { id: "LXQUENCH00000001", shooterUuid: vb.uuid, gunnerUuid: gunner.uuid, sourceVehicleUuid: vb.uuid,
+              targetUuid: va.uuid, mode: "fireAndForget", payload: { ammoName: "Quench Missile", damageCode: "12D", damageType: "physical",
+                guided: { kind: "missile", intelligence: 4, sensor: 3 } }, combatId: combat.id, round: combat.round, state: "launched" } });
+            const X = await import("../extended-missiles.mjs"), M = await import("../vehicle-missiles.mjs");
+            const ext = await X.maybeExtend(vb, "LXQUENCH00000001", combat);
+            assert.ok(ext, "3 km: an extended-range flight");
+            assert.equal(ext.speed, 1000, "anti-surface against a car");
+            const missile = game.actors.get("LXQUENCH00000001");
+            assert.ok(missile?.getFlag("sr2e", "missile"), "one missile actor, keyed by the launch");
+            assert.equal(ch(combat).pairs[ext.pid].distance, 3000);
+            assert.ok(combat.combatants.some(c => c.actorId === missile.id), "it has its own Initiative");
+            // Turn 1: its Driver Points on its Intelligence; a closing test moves its whole budget at once.
+            await rollDp(combat, ext.eid); await rollDp(combat, A);
+            const acc = await act(combat, ext.eid, "accelerate");
+            assert.equal(acc.inputs.dice, 4, "Intelligence dice, no pools");
+            assert.equal(ch(combat).pairs[ext.pid].distance, 2000, "3,000 − 1,000 now");
+            let err = null; try { await act(combat, ext.eid, "ram", { target: A }); } catch (e) { err = e.message; }
+            assert.match(err ?? "", /2000 m away/, "no Ram while the budget left doesn't cover the distance");
+            err = null; try { await act(combat, ext.eid, "hide"); } catch (e) { err = e.message; }
+            assert.match(err ?? "", /only closes/, "a missile only closes and rams");
+            // Turn 2: the closing stage moved it nothing more (budget spent) while its target ran 100 m.
+            await combat.nextRound();
+            assert.equal(ch(combat).pairs[ext.pid].distance, 2100, "2,000 + the target's 100");
+            await gmCall("chasePair", { combatId: combat.id, pid: ext.pid, pursuer: ext.eid, quarry: A, distance: 500 });
+            await rollDp(combat, ext.eid); await rollDp(combat, A);
+            const ram = await act(combat, ext.eid, "ram", { target: A });
+            assert.isAbove(ram.successes, 0);
+            assert.equal(M.launchesOf(vb).LXQUENCH00000001.state, "resolved", "the Ram is the hit");
+            assert.notOk(game.actors.get("LXQUENCH00000001"), "the missile leaves play");
+            assert.notOk(ch(combat).entries[ext.eid], "and the chase");
+          } finally { game.settings.get = g; await game.actors.get("LXQUENCH00000001")?.delete(); }
+        });
+      });
+
       describe("The staged round change (3.0)", () => {
         it("a plain combat advances once: round, Initiative and the card exactly once; a repeat from the old round is a no-op", async () => {
           const a = await driver("Quench Round A"), b = await driver("Quench Round B");

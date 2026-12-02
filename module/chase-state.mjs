@@ -63,7 +63,8 @@ export function operatorOf(entry) {
   return (v && RCN.networkControllerOf(v)?.uuid) || null;
 }
 /** Who acts for a chase entry: its crew driver, else the network operator (5.0 `actingActorOf`). */
-export const actingActorOf = (entry) => entry?.driver || operatorOf(entry);
+// An extended-range missile (R2 p.89; 6b.3) has no driver: it acts as itself (GM-owned), its Intelligence its skill.
+export const actingActorOf = (entry) => (entry?.missile ? entry.uuid : entry?.driver || operatorOf(entry));
 
 /** Every actor uuid a chase's round change refreshes (p.42): drivers, aboard characters, pedestrians. */
 export function chaseUnion(chase) {

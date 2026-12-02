@@ -46,6 +46,8 @@ async function card(actor, html, flags = {}) {
 }
 
 export function registerMissiles() {
+  // An extended-range missile whose launch ended while its removal was cut short (6b.3): remove it on load.
+  Hooks.once("ready", () => import("./extended-missiles.mjs").then(m => m.reconcileExtended()).catch(err => console.error("SR2E | missiles", err)));
   // The launch (p.59): admitted under the round queue, the missile spent atomically in the ammunition queue, recorded.
   gmOp("missileLaunch", async (a, user) => {
     const combat = game.combats.get(a.combatId);
@@ -185,7 +187,7 @@ export function registerMissiles() {
       const l = launchesOf(holder)[launchId];
       if (l && !TERMINAL.has(l.state)) await holder.update({ [`flags.sr2e.launches.${launchId}.state`]: "cancelled" });
       return true;
-    });
+    }).then(async (r) => { await removeExtended(holder, launchId); return r; });
   });
 
   // A struck missile's damage card resolving may let the Turn end: the GM resumes any round change that waits.
@@ -216,7 +218,8 @@ export function registerMissiles() {
     if (!user.isGM && !test.actor?.testUserPermission(user, "OWNER")) throw new Error("only the targeted vehicle's controller hides from the missile");
     // Round queue, then the holder's queue that missileArm uses (code review 6b r7): admission and arming never interleave.
     return enqueueAttack(`round:${combat.id}`, () => hq(holderUuid, async () => {
-      if (combat.getFlag("sr2e", "roundTransition") || combat.round !== l0.round) throw new Error("the missile is striking: too late to break its lock (Rigger 2 p.88)");
+      // An extended-range missile may be shaken off in any Turn of its flight (p.88–89); a Phase 0 one only before it strikes.
+      if (combat.getFlag("sr2e", "roundTransition") || (!l0.extended && combat.round !== l0.round)) throw new Error("the missile is striking: too late to break its lock (Rigger 2 p.88)");
       const l = launchesOf(holder)[launchId];
       if (l?.state !== "launched") throw new Error(`this missile is ${l?.state}`);
       if (combat.getFlag("sr2e", "lockBroken")?.[launchId]) throw new Error("its lock is already broken");
@@ -268,9 +271,12 @@ export function registerMissiles() {
     });
     // A broken lock settles the launch as a miss at once (code review 6b r1 #1). Phase 0 reads the Combat's record too, so
     // a failure here only delays it.
-    if (res.broken) await hq(holderUuid, async () => {
-      if (launchesOf(holder)[launchId]?.state === "launched") await holder.update({ [`flags.sr2e.launches.${launchId}.state`]: "lost" });
-    });
+    if (res.broken) {
+      await hq(holderUuid, async () => {
+        if (launchesOf(holder)[launchId]?.state === "launched") await holder.update({ [`flags.sr2e.launches.${launchId}.state`]: "lost" });
+      });
+      await removeExtended(holder, launchId);   // an extended-range missile leaves the chase
+    }
     for (const c of game.combats.contents) if (c.getFlag("sr2e", "roundTransition")) c.resumeRound?.();
     return res;
   });
@@ -317,12 +323,15 @@ async function finishLaunch(combat, a, user) {
   }
   await recordLaunch(holder, { ...a, by: user.id }, receipt.payload, combat);
   await admit(combat, a.round, a.launchId, "launched");
+  // A target beyond 2 km in this combat's chase: an extended-range flight (R2 p.89; 6b.3, optional).
+  const ext = await (await import("./extended-missiles.mjs")).maybeExtend(holder, a.launchId, combat).catch(err => { console.error("SR2E | extended missile", err); return null; });
+
   const target = fromUuidSync(a.targetUuid);
   const breakable = r2Option("r2BreakLock") && target?.type === "vehicle";
   await card(holder, `<strong>🚀 ${esc(receipt.payload.ammoName)} launched at ${esc(target?.name)}</strong>
     (${a.mode === "fireAndForget" ? "fire-and-forget" : a.mode === "indirect" ? "indirect fire: the spotter keeps the target designated, +2 to their other tests"
       : "continuous lock: no other targets for the gunner, +2 to this vehicle's Driving Tests"}).
-    It strikes at the end of the Combat Turn (Phase 0, Rigger 2 p.59).${breakable ? `
+    ${ext ? "It flies as an extended-range missile: it strikes when its Ram lands in the chase (Rigger 2 p.89)." : "It strikes at the end of the Combat Turn (Phase 0, Rigger 2 p.59)."}${breakable ? `
     <div class="sr2e-karma-actions"><button type="button" class="sr2e-resist-btn sr2e-missile-break" title="Complex Action for ${esc(target.name)}'s controller: a Hide Test; successes ≥ the missile's Intelligence (+2 per earlier attempt) break the lock (Rigger 2 p.88)">🫥 Break the lock</button></div>` : ""}`,
     breakable ? { sr2e: { missileLaunched: { holderUuid: holder.uuid, launchId: a.launchId } } } : {});
   return true;
@@ -370,7 +379,7 @@ export async function missileCloseStage(combat, r) {
         l = launchesOf(holder)[id];
       }
     }
-    if (!l || TERMINAL.has(l.state)) continue;
+    if (!l || TERMINAL.has(l.state) || l.extended) continue;   // an extended-range missile strikes through the chase (6b.3)
     waiting.push(id);
     const key = `${holder.uuid}:${id}`;
     if (!game.messages.some(m => m.getFlag("sr2e", "missilePhase0")?.key === key)) {
@@ -495,4 +504,25 @@ async function breakLock({ holderUuid, launchId }) {
   if (!res?.testMessageId) return;
   const r = await gmCall("missileBreakRoll", { holderUuid, launchId, n: b.n, messageId: res.testMessageId });
   ui.notifications.info(r.broken ? "The lock is broken: the missile will miss." : `${r.successes} of ${r.required}: the missile keeps its lock.`);
+}
+
+/** Remove an extended-range missile whose launch is terminal (6b.3; GM). */
+async function removeExtended(holder, launchId) {
+  const l = launchesOf(holder)[launchId];
+  if (!l?.extended || !TERMINAL.has(l.state)) return;
+  await (await import("./extended-missiles.mjs")).removeMissile(l, game.combats.get(l.combatId)).catch(err => console.error("SR2E | missile removal", err));
+}
+
+/**
+ * An extended-range missile's Ram landed (6b.3, GM): the warhead from the launch payload, staged by the Ram test's
+ * successes through the ordinary missile attack path (`resumeTest`: nothing rolled or spent again), then the launch is
+ * resolved. The chase removes the missile when its action is done.
+ */
+export async function strikeFromTest(holderUuid, launchId, messageId) {
+  const holder = fromUuidSync(holderUuid), l = launchesOf(holder)[launchId];
+  if (!l?.extended || TERMINAL.has(l.state) || l.state === "struck") return;
+  await hq(holderUuid, () => holder.update({ [`flags.sr2e.launches.${launchId}.state`]: "struck", [`flags.sr2e.launches.${launchId}.messageId`]: messageId }));
+  const gunner = fromUuidSync(l.gunnerUuid);
+  if (gunner && !damageCard(messageId)) await missileWeapon(gunner, l)._rollWeaponAttack({ ...attackOptions(l, launchId, 0), resumeTest: messageId });
+  await hq(holderUuid, () => holder.update({ [`flags.sr2e.launches.${launchId}.state`]: "resolved" }));
 }

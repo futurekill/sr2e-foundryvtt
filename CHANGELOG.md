@@ -11,6 +11,16 @@
   leaves your range is free of it. **Interference** works the same way: only the drones in range are fought over, and
   each drone whose system channel reaches 10 passes to the winner's network — until it leaves the winner's range,
   when it goes back to its own network.
+- **Extended-range missiles** (setting "Rigger 2: extended-range missiles", p.89): a guided missile launched at a target
+  in the combat's chase more than 2 km away flies in the chase instead of striking at Phase 0: Handling 4, Initiative =
+  Intelligence + 2D6, its Intelligence for every test, no pools, a fixed 1,000 m per Turn (5,000 against an aircraft).
+  Its closing test moves its whole Turn at once; it may Ram once that Turn's movement left covers the distance. A
+  landed Ram is the hit: the warhead's damage, staged by the Ram test. A broken lock, a cancel or the hit removes the
+  missile from play. **Breaking the lock** works on every Turn of its flight.
+
+### Fixed
+- A resumed missile attack (a Phase 0 test posted before a reload) no longer asks the gunner for a passenger-limit
+  decision: it is not a new action.
 
 ### Changed
 - MIJI now needs the target deck within your device's range (p.69, p.90: a network "is susceptible to MIJI only

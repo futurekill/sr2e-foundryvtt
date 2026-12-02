@@ -589,7 +589,8 @@ export class SR2EItem extends Item {
     // For vehicle-mounted weapons, the gunner (a character) rolls — skills,
     // wound penalties and recoil are theirs; the weapon stays on the vehicle.
     const actor = options.gunner ?? this.parent;
-    if (passengerLimit(actor) && !await passengerGate(actor)) return;   // sync unless limited: callers capture targets synchronously
+    // A resumed attack (a missile's own test, R2 p.59, p.89) is no new action by the gunner: no passenger limit.
+    if (!options.resumeTest && passengerLimit(actor) && !await passengerGate(actor)) return;   // sync unless limited: callers capture targets synchronously
     if (!actor) return;
     // A shapeshifter's gear doesn't shift; a multi-form critter's attacks belong to their form (Companion p.36).
     if (!weaponUsable(actor.type, actor.system, this.system)) return ui.notifications.warn(`${actor.name} can't use ${this.name} in this form.`);

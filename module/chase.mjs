@@ -102,6 +102,10 @@ const vcrOf = (entry) => (riggedOf(entry) ? fromUuidSync(actingActorOf(entry)).s
 // Not an operator driving a hardwired vehicle from aboard it: that's their own skill, manual or datajack (c5a r1 #8).
 const pilotOnly = (entry) => !entry?.driver && !!operatorOf(entry) && !riggedOf(entry)
   && !(RCN.hardwiredTo(fromUuidSync(entry.uuid)) && (entry.aboard ?? []).includes(operatorOf(entry)));
+/** What an extended-range missile can still move this Turn (6b.3): its fixed speed less what it already moved. */
+const missileBudgetLeft = (ch, r, eid) => Math.max(0, (Number(ch.entries[eid]?.missile?.speed) || 0) - (Number(ch.turns?.[r]?.[eid]?.moved) || 0));
+/** An extended-range missile's "driver" dice: its Intelligence, no pools (R2 p.89; R6-8). */
+const missileSkill = (entry) => ({ dice: Number(entry?.missile?.intelligence) || 0, penalty: 0, note: " (missile Intelligence)" });
 const pilotSkill = (vehicle) => ({ dice: vehicle?.system?.effective?.pilot ?? vehicle?.system?.pilot ?? 0, penalty: 0, note: " (Pilot)" });
 const isNpc = (actor) => actor?.type === "npc";
 
@@ -128,7 +132,7 @@ function openRecord(ch, eid, r) {
     .filter(p => p?.quarry === eid && p.contact && p.contact !== true).map(p => p.contact.successes ?? 0));
   return { ...prev, vp: cls ? VEHICLE_POINTS[cls] : 0, tp: TERRAIN_POINTS[e.terrain] ?? 0, sp: speedPoints(e.speed),
            dp: prev.dp ?? null, dpSlot: prev.dpSlot ?? null, positionBonus: prev.positionBonus ?? 0, escapeBonus: escape,
-           ms: null, over: !!prev.over || (e.speed ?? 0) > vehicleStats(doc).speedRating };
+           ms: null, over: !e.missile && (!!prev.over || (e.speed ?? 0) > vehicleStats(doc).speedRating) };
 }
 
 /** The Maneuver Score with Driver Points recorded: VP + TP + SP + DP (+ Positioning and Escape Bonuses, p.47–48). */
@@ -139,7 +143,7 @@ const msWith = (t, dp) => maneuverScore({ vp: t.vp, tp: t.tp, sp: t.sp, dp: dp +
 /** Speeding Stress (R3-2): 1 per Combat Turn above the Speed Rating, ONE receipt per turn whichever path finds it. */
 async function chargeOver(combat, r, eid) {
   const e = chaseOf(combat)?.entries?.[eid];
-  const v = e?.kind === "vehicle" ? fromUuidSync(e.uuid) : null;
+  const v = e?.kind === "vehicle" && !e.missile ? fromUuidSync(e.uuid) : null;   // a missile takes no Stress (6b.3)
   if (v) await adjustStress(v, 1, { eventId: `chase-over-${combat.id}-${r}-${eid}`, reason: "speeding (Rigger 2 p.44)" });
 }
 
@@ -185,8 +189,11 @@ export async function chaseCloseStage(combat, r, { coast = {} } = {}) {
     for (const [pid, p] of Object.entries(ch.pairs ?? {})) {
       const P = ch.entries[p.pursuer], Q = ch.entries[p.quarry];
       if (!P || !Q) continue;
-      // A vehicle out of fuel moves its coasting share this Turn, not its speed (R2 p.81–82; ruling R6-9).
-      patch[`pairs.${pid}.distance`] = closeDistance(p.distance, coast[p.pursuer] ?? P.speed, coast[p.quarry] ?? Q.speed);
+      // A vehicle out of fuel moves its coasting share this Turn, not its speed (R2 p.81–82; ruling R6-9). An
+      // extended-range missile moves only what its Turn's budget has left (6b.3).
+      const pSpeed = P.missile ? missileBudgetLeft(ch, r, p.pursuer) : coast[p.pursuer] ?? P.speed;
+      const qSpeed = Q.missile ? missileBudgetLeft(ch, r, p.quarry) : coast[p.quarry] ?? Q.speed;
+      patch[`pairs.${pid}.distance`] = closeDistance(p.distance, pSpeed, qSpeed);
       patch[`pairs.${pid}.rev`] = (p.rev ?? 0) + 1;
       if (p.contact && p.contact !== true && isNpc(fromUuidSync(P.driver))) {
         const turns = (p.contact.npcTurns ?? 0) + 1;
@@ -231,8 +238,8 @@ async function dpStart({ combatId, round, eid, control = 0 }, user) {
     if (t.dpSlot && ch.actions?.[t.dpSlot]?.state !== "cancelled") throw new Error("Driver Points are being rolled");
     const driver = fromUuidSync(actingActorOf(e)), vehicle = fromUuidSync(e.uuid);
     if (!driver || !vehicle) throw new Error("driver or vehicle missing");
-    const drone = pilotOnly(e);
-    const sk = drone ? pilotSkill(vehicle) : driver._vehicleSkill(vehicle, { mode: riggedOf(e) ? "rigged" : "manual" });
+    const drone = pilotOnly(e) || !!e.missile;
+    const sk = e.missile ? missileSkill(e) : drone ? pilotSkill(vehicle) : driver._vehicleSkill(vehicle, { mode: riggedOf(e) ? "rigged" : "manual" });
     const npc = isNpc(driver);
     const inputs = { skill: sk.dice, note: sk.note ?? "", pr: npc && !drone ? (driver.system.professionalRating ?? 0) : 0,
                      control: npc || drone ? 0 : Math.max(0, Math.min(Math.floor(Number(control) || 0), sk.cap ?? sk.dice)) };   // the cap is the rating
@@ -267,6 +274,8 @@ async function begin({ combatId, round, eid, kind, actorUuid = null, target = nu
     liveRound(combat, ch, round);
     const e = ch.entries[eid];
     if (e?.kind !== "vehicle") throw new Error("not a vehicle in this chase");
+    // An extended-range missile's one goal: close on its target (Accelerate) and collide (Ram) (R2 p.89).
+    if (e.missile && !["accelerate", "ram"].includes(kind)) throw new Error("a missile only closes on its target and rams it (Rigger 2 p.89)");
     if (kind !== "relocate" && operatorOf(e) && RCN.sitsOut(fromUuidSync(e.uuid), combat)) throw new Error(RCN.SIT_OUT);
     // Out of fuel (R2 p.81, optional): no powered actions while it coasts.
     if (["accelerate", "ram"].includes(kind) && fromUuidSync(e.uuid)?.getFlag("sr2e", "fuelOut")) throw new Error("no power (out of fuel or a dead engine): it can only coast (Rigger 2 p.81)");
@@ -295,11 +304,18 @@ async function begin({ combatId, round, eid, kind, actorUuid = null, target = nu
       if (pair[1].pursuer === eid && pair[1].contact !== true) throw new Error("you've lost contact with it: relocate it first (Rigger 2 p.49)");
       targetEid = target;
       opponents = [target];
-      const ent = ch.turns?.[round]?.[eid]?.ram?.[target] ?? ch.turns?.[round - 1]?.[eid]?.ram?.[target];
-      const seq = Number(combat.getFlag("sr2e", "phaseSeq")) || 0;
-      const accel = vehicleStats(fromUuidSync(e.uuid)).acceleration;
-      if (!(pair[1].distance < accel || (ent && seq > ent.seq)))
-        throw new Error(`to ram, be closer than your Acceleration (${accel} m), or change speed by twice the distance first and ram on your next action (Rigger 2 p.45)`);
+      if (e.missile) {
+        // A missile rams its own target once the budget it has left this Turn covers the distance (R6-8), or at contact.
+        if (pair[1].quarry !== target || pair[1].pursuer !== eid) throw new Error("a missile rams only its target");
+        const left = missileBudgetLeft(ch, round, eid);
+        if (pair[1].distance > left) throw new Error(`still ${pair[1].distance} m away: it can cover ${left} m more this Turn (Rigger 2 p.89)`);
+      } else {
+        const ent = ch.turns?.[round]?.[eid]?.ram?.[target] ?? ch.turns?.[round - 1]?.[eid]?.ram?.[target];
+        const seq = Number(combat.getFlag("sr2e", "phaseSeq")) || 0;
+        const accel = vehicleStats(fromUuidSync(e.uuid)).acceleration;
+        if (!(pair[1].distance < accel || (ent && seq > ent.seq)))
+          throw new Error(`to ram, be closer than your Acceleration (${accel} m), or change speed by twice the distance first and ram on your next action (Rigger 2 p.45)`);
+      }
     } else if (kind === "relocate") {
       const pair = ch.pairs?.[target];
       if (!pair || !members.includes(pair.pursuer) || pair.contact === true) throw new Error("pick a vehicle that has hidden from you");
@@ -335,7 +351,7 @@ async function begin({ combatId, round, eid, kind, actorUuid = null, target = nu
       const ep = actorDoc?.system?.enhancedPerception ?? 0;   // a Perception Test (CSH p.104)
       if (ep) { dice += ep; note += ` + ${ep} Enhanced Perception (CSH p.104)`; }
     } else {
-      const sk = pilotOnly(e) ? pilotSkill(vehicle) : actorDoc._vehicleSkill(vehicle, { mode: vcr ? "rigged" : "manual" });
+      const sk = e.missile ? missileSkill(e) : pilotOnly(e) ? pilotSkill(vehicle) : actorDoc._vehicleSkill(vehicle, { mode: vcr ? "rigged" : "manual" });
       const oppMs = opponents.length ? highestMs(ch, round, opponents) : t.ms;
       const fleeing = pairs.filter(([, p]) => members.includes(p.quarry)).length;
       const common = { handling: stats.handling, over, autonav, terrain: e.terrain, vcr, damageTn: stats.damageTn, groupExtra: g };
@@ -358,7 +374,7 @@ async function begin({ combatId, round, eid, kind, actorUuid = null, target = nu
     if (targetEid) stamps[targetEid] = stampOf(ch.entries[targetEid]);
     const aid = foundry.utils.randomID(16);
     const inputs = { dice, tn: tn.tn, base: tn.base, parts: tn.parts, note, members, stopDistance: kind === "position" ? stopDistance : null,
-                     controlCap: kind === "relocate" || isNpc(actorDoc) || pilotOnly(e) ? 0 : dice };
+                     controlCap: kind === "relocate" || isNpc(actorDoc) || pilotOnly(e) || e.missile ? 0 : dice };
     await write(combat, { [`actions.${aid}`]: { kind, eid, round, actor, user: user.id, target, targetEid, state: "rolling",
                                                  inputs, revs, stamps } });
     return { aid, inputs };
@@ -438,6 +454,27 @@ async function resolve({ combatId, aid, messageId }, user) {
         patch[`turns.${r}.${m}.dp`] = { value: read.value, total: read.value + (lead.positionBonus ?? 0) + (lead.escapeBonus ?? 0), messageId };
         patch[`turns.${r}.${m}.ms`] = msWith(ch.turns[r][a.eid], read.value);   // the group shares its lead's score
       }
+    } else if (ch.entries[a.eid]?.missile && a.kind === "accelerate") {
+      // A missile's closing test (R2 p.89; 6b.3): its speed is fixed; a success moves it its whole Turn's budget NOW.
+      const left = missileBudgetLeft(ch, r, a.eid);
+      if (read.successes > 0 && left > 0) {
+        for (const [pid, p] of Object.entries(ch.pairs ?? {})) if (p?.pursuer === a.eid) {
+          patch[`pairs.${pid}.distance`] = Math.max(0, (Number(p.distance) || 0) - left);
+          patch[`pairs.${pid}.rev`] = (p.rev ?? 0) + 1;
+        }
+        patch[`turns.${r}.${a.eid}.moved`] = (Number(ch.turns?.[r]?.[a.eid]?.moved) || 0) + left;
+        result.closed = left;
+      }
+    } else if (ch.entries[a.eid]?.missile && a.kind === "ram") {
+      // A missile's Ram spends the distance from the Turn's budget, landed or not; a landed one is its HIT (R6-7, R6-8).
+      const [pid, p] = Object.entries(ch.pairs ?? {}).find(([, x]) => x?.pursuer === a.eid && x.quarry === a.targetEid) ?? [];
+      if (pid) {
+        patch[`turns.${r}.${a.eid}.moved`] = (Number(ch.turns?.[r]?.[a.eid]?.moved) || 0) + (Number(p.distance) || 0);
+        patch[`pairs.${pid}.distance`] = 0;
+        patch[`pairs.${pid}.rev`] = (p.rev ?? 0) + 1;
+      }
+      if (read.successes > 0) effects.push({ type: "missileHit", aid, holderUuid: ch.entries[a.eid].missile.holderUuid,
+        launchId: ch.entries[a.eid].missile.launchId, messageId });
     } else if (a.kind === "accelerate" || a.kind === "brake") {
       result.speeds = {};
       for (const m of members) {
@@ -502,10 +539,16 @@ async function applyEffects(combat, aid) {
   for (const fx of a.effects ?? []) {
     if (fx.type === "over") await chargeOver(combat, a.round, fx.eid);
     if (fx.type === "ram") await applyRam(fx);
+    if (fx.type === "missileHit") await (await import("./extended-missiles.mjs")).missileHit(fx);
   }
   await cq(combat.id, async () => {
     if (chaseOf(combat).actions?.[aid]?.state === "resolving") await write(combat, { [`actions.${aid}.state`]: "done" });
   });
+  // The missile has struck: it leaves play once its action is done (its entry can't go while the action is in flight).
+  for (const fx of a.effects ?? []) if (fx.type === "missileHit") {
+    const holder = fromUuidSync(fx.holderUuid), l = holder?.getFlag("sr2e", "launches")?.[fx.launchId];
+    if (l) await (await import("./extended-missiles.mjs")).removeMissile(l, combat);
+  }
 }
 
 /**
@@ -722,7 +765,7 @@ async function setup({ combatId }, user) {
 /** Add a vehicle or pedestrian (GM). An entry joins at the next Combat Turn once this one has opened (B9 #2). */
 const leftKey = (uuid) => uuid.replaceAll(".", "_");
 
-async function addEntry({ combatId, kind = "vehicle", uuid, driver = "", speed = 0, terrain = "normal", aboard = [], group = null }, user) {
+async function addEntry({ combatId, kind = "vehicle", uuid, driver = "", speed = 0, terrain = "normal", aboard = [], group = null, missile = null }, user) {
   if (!user.isGM) throw new Error("GM only");
   const combat = combatOf(combatId);
   return mq(() => cq(combatId, async () => {
@@ -746,7 +789,7 @@ async function addEntry({ combatId, kind = "vehicle", uuid, driver = "", speed =
     const eid = foundry.utils.randomID(16);
     const entry = { kind, uuid, driver: kind === "vehicle" ? driver : "", speed: Math.max(0, Number(speed) || 0), terrain,
                     autonav: false, group: group || null, aboard: kind === "vehicle" ? aboard.filter(u => u !== driver) : [],
-                    rev: 0, joinedRound };
+                    rev: 0, joinedRound, ...(missile && doc.getFlag("sr2e", "missile") ? { missile } : {}) };
     const patch = { [`entries.${eid}`]: entry };
     const rec = joinedRound === r && ch.opened?.[r] ? openRecord({ ...ch, entries: { ...ch.entries, [eid]: entry } }, eid, r) : null;
     if (rec) patch[`turns.${r}.${eid}`] = rec;
