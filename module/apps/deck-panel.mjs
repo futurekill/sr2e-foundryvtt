@@ -28,7 +28,7 @@ export class DeckPanel extends HandlebarsApplicationMixin(ApplicationV2) {
       command: DeckPanel.#command, hardwire: DeckPanel.#hardwire, groupCommand: DeckPanel.#groupCommand, ivisEnd: DeckPanel.#ivisEnd,
       ewDecrypt: DeckPanel.#ewDecrypt, ewIntercept: DeckPanel.#ewIntercept, ewChoose: DeckPanel.#ewChoose, ewRead: DeckPanel.#ewRead,
       ewMiji: DeckPanel.#ewMiji, ewRegen: DeckPanel.#ewRegen, ewReconnect: DeckPanel.#ewReconnect, ewBlock: DeckPanel.#ewBlock, ewCommand: DeckPanel.#ewCommand,
-      ewInterfere: DeckPanel.#ewInterfere, program: DeckPanel.#program }
+      ewInterfere: DeckPanel.#ewInterfere, program: DeckPanel.#program, serve: DeckPanel.#serve }
   };
   static PARTS = { body: { template: "systems/sr2e/templates/apps/deck-panel.hbs", scrollable: [".deck-body"] } };
 
@@ -55,7 +55,7 @@ export class DeckPanel extends HandlebarsApplicationMixin(ApplicationV2) {
   get holder() { return this.deck.parent; }
 
   async _prepareContext() {
-    const d = this.deck, net = netOf(d) ?? {}, lim = deckLimits(d.system.rating);
+    const d = this.deck, net = netOf(d) ?? {}, lim = RCX.netLimits(d);
     const op = net.operator ? fromUuidSync(net.operator) : null;
     const flux = deckFlux(d), r = fluxRange(flux);
     const c = game.combat?.started ? game.combat : null;
@@ -69,10 +69,12 @@ export class DeckPanel extends HandlebarsApplicationMixin(ApplicationV2) {
         order: order ? { text: order.text, successes: order.successes } : null };
     });
     const linked = (this.holder?.system?.linkedVehicles ?? []).map(u => fromUuidSync(u)).filter(v => v && !(net.subscribers ?? []).includes(v.uuid));
-    return { name: d.name, rating: d.system.rating, flux, range: fmtRange(typeof r === "object" && r ? r.low : r),
+    return { name: d.name, rating: RCX.deckRating(d), flux, range: fmtRange(typeof r === "object" && r ? r.low : r),
       limits: lim, subscribed: rows.length, affiliatedCount: rows.filter(x => x.affiliated).length,
       connected: net.connection?.state === "connected", operator: op?.name ?? null, jacked: rigEligible(op ?? this.holder),
       hasPrimary: !!net.primary, rows,
+      crd: r2Option("r2CrdServer") && RCX.isCrd(d) ? { server: RCX.serverOf(d)?.parent?.name ? `${RCX.serverOf(d).parent.name}: ${RCX.serverOf(d).name}` : RCX.serverOf(d)?.name ?? null,
+        linkLost: !!RCX.serverOf(d) && Object.keys(net.affiliated ?? {}).length > 0 && Object.keys(net.affiliated).every(k => net.unreachable?.[k]) } : null,
       programs: r2Option("r2Preprogrammed") && !RCX.isCcss(d) ? { storage: RCX.storageMp(d), used: Object.values(net.programs ?? {}).filter(p => ["programming", "ready"].includes(p.state)).reduce((n, p) => n + (Number(p.mp) || 0), 0),
         list: Object.entries(net.programs ?? {}).map(([id, p]) => ({ id, ...p, mp: p.mp != null ? Math.round(p.mp * 10) / 10 : null, hours: p.hours != null ? Math.round(p.hours * 100) / 100 : null,
           proposed: p.state === "proposed", set: p.state === "set", programming: p.state === "programming", ready: p.state === "ready" })) } : null,
@@ -217,13 +219,13 @@ export class DeckPanel extends HandlebarsApplicationMixin(ApplicationV2) {
     const DV = foundry.applications.api.DialogV2;
     if (act === "propose") {
       const text = await DV.prompt({ window: { title: "Pre-program a command" }, content: `<p>One specific task, with its details: formation, direction, distance, speed (Rigger 2 p.89).
-        The GM sets its target number from the Skill Success Table; it can't be above the deck's rating (${d.system.rating}).</p><textarea name="t" rows="3" style="width:100%"></textarea>`,
+        The GM sets its target number from the Skill Success Table; it can't be above the deck's rating (${RCX.deckRating(d)}).</p><textarea name="t" rows="3" style="width:100%"></textarea>`,
         ok: { label: "Propose", callback: (_e2, b) => b.form.elements.t.value }, rejectClose: false }).catch(() => null);
       if (text) return rc("rcProgramPropose", { deckUuid: d.uuid, text }).catch(warn);
       return;
     }
     if (act === "tn") {
-      const tn = await DV.prompt({ window: { title: "Command complexity" }, content: `<p>"${esc(p?.text ?? "")}"</p><select name="tn">${SKILL_SUCCESS_TABLE.filter(r => r.tn <= d.system.rating)
+      const tn = await DV.prompt({ window: { title: "Command complexity" }, content: `<p>"${esc(p?.text ?? "")}"</p><select name="tn">${SKILL_SUCCESS_TABLE.filter(r => r.tn <= RCX.deckRating(d))
         .map(r => `<option value="${r.tn}">${r.label} (${r.tn})</option>`).join("")}</select>`,
         ok: { label: "Set", callback: (_e2, b) => Number(b.form.elements.tn.value) }, rejectClose: false }).catch(() => null);
       if (tn) return rc("rcProgramTn", { deckUuid: d.uuid, id, tn }).catch(warn);
@@ -250,6 +252,20 @@ export class DeckPanel extends HandlebarsApplicationMixin(ApplicationV2) {
         ok: { label: "Run", callback: (_e2, b) => [...b.form.querySelectorAll('input[name="v"]:checked')].map(i => i.value) }, rejectClose: false }).catch(() => null);
       if (pick?.length) return rc("rcProgramRun", { deckUuid: d.uuid, id, vehicleUuids: pick }).catch(warn);
     }
+  }
+  /** A CRD on a server (Rigger 2 p.89–90; 6b.6): a conventional deck the user may run, not itself connected. */
+  static async #serve() {
+    const d = this.deck, decks = new Map();
+    for (const a of [...game.actors, ...(canvas?.scene?.tokens ?? []).map(t => t.actor).filter(Boolean)])
+      for (const x of a.items) if (RCX.isRcDeck(x) && !RCX.isCcss(x) && !RCX.isCrd(x) && x.isOwner) decks.set(x.uuid, x);
+    const cur = netOf(d)?.server ?? "";
+    const pick = await foundry.applications.api.DialogV2.prompt({ window: { title: `Server for ${d.name}` },
+      content: `<p>The CRD controls the network; the server supplies its Flux and range (centred on the server) and controls one drone fewer.
+        The network's rating is the lower of the two; either deck's accessories count. Out of the server's range the CRD is dumped (Rigger 2 p.89–90).</p>
+        <select name="s"><option value="">— no server —</option>${[...decks.values()].map(x => `<option value="${x.uuid}" ${x.uuid === cur ? "selected" : ""}>${esc(x.parent?.name ?? "")}: ${esc(x.name)} (Rating ${x.system.rating})</option>`).join("")}</select>`,
+      ok: { label: "Set", callback: (_e, b) => b.form.elements.s.value }, rejectClose: false }).catch(() => null);
+    if (pick === null) return;
+    return rc("rcServe", { deckUuid: d.uuid, serverUuid: pick || null }).catch(warn);
   }
   static async #groupCommand() {
     const net = netOf(this.deck), op = net?.operator ? fromUuidSync(net.operator) : null;
@@ -336,12 +352,12 @@ export class DeckPanel extends HandlebarsApplicationMixin(ApplicationV2) {
     const target = fromUuidSync(el.dataset.uuid), op = this.#op;
     if (!op) return warn("connect the deck first");
     const named = await foundry.applications.api.DialogV2.prompt({ window: { title: "Signal interception" },
-      content: `<p>Complex Action (Rigger 2 p.68–69): your deck's rating in dice vs TN ${EW.interceptTn({ deckRating: target.system.rating, alert: netOf(target)?.alert })}. Each success intercepts a channel — the ones you name first; otherwise the GM chooses.</p>
+      content: `<p>Complex Action (Rigger 2 p.68–69): your deck's rating in dice vs TN ${EW.interceptTn({ deckRating: RCX.deckRating(target), alert: netOf(target)?.alert })}. Each success intercepts a channel — the ones you name first; otherwise the GM chooses.</p>
         ${EW.CHANNELS.map(c => `<label style="display:block"><input type="checkbox" name="${c}"> ${c}</label>`).join("")}`,
       ok: { label: "Roll", callback: (_e2, b) => EW.CHANNELS.filter(c => b.form.elements[c].checked) }, rejectClose: false }).catch(() => null);
     if (!named) return;
-    const id = await EWX.rollEwCard(op, { kind: "intercept", dice: Number(this.deck.system.rating) || 0,
-      tn: EW.interceptTn({ deckRating: target.system.rating, alert: netOf(target)?.alert }), label: `Signal interception — ${target.parent?.name} (Rigger 2 p.68)`,
+    const id = await EWX.rollEwCard(op, { kind: "intercept", dice: RCX.deckRating(this.deck),
+      tn: EW.interceptTn({ deckRating: RCX.deckRating(target), alert: netOf(target)?.alert }), label: `Signal interception — ${target.parent?.name} (Rigger 2 p.68)`,
       extra: { freqGen: EWX.freqGen(netOf(target)), target: target.uuid, named } });
     if (id) return rc("ewIntercept", { intruderDeckUuid: this.deck.uuid, targetDeckUuid: target.uuid, messageId: id }).catch(warn);
   }

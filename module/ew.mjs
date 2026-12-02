@@ -29,8 +29,10 @@ export function moduleRating(deck, rule) {
   const owner = RC.deckActor(deck);
   // A module in a cyberdeck (a decker decking a rigged system, p.80) needs no binding when the actor has one cyberdeck.
   const sole = isCyberdeck(deck) ? ((owner?.items ?? []).filter(isCyberdeck).length === 1 ? deck.id : null) : RC.soleDeckId(owner);
-  return (owner?.items ?? []).filter(i => rcRuleOf(i) === rule && (i.flags?.sr2e?.deckId ?? sole) === deck.id)
+  const own = (owner?.items ?? []).filter(i => rcRuleOf(i) === rule && (i.flags?.sr2e?.deckId ?? sole) === deck.id)
     .reduce((m, i) => Math.max(m, num(i.system.rating)), 0);
+  const server = RC.serverOf(deck);   // a served CRD: either deck's accessories (R2 p.90)
+  return server ? Math.max(own, moduleRating(server, rule)) : own;
 }
 /** The holder's working ECM suite rating (a vehicle's transmitters, Part 4a), else 0. */
 export async function ecmOf(deck) {
@@ -599,7 +601,7 @@ export function registerEw() {
     const net = RC.freshNet(target);
     const test = checkCard(net, messageId, { kind: "decrypt", actor: op, maxDice: ewMaxDice(op) + moduleRating(intruder, "decryption"), minTn: EW.decryptTn(enc),
       bind: { freqGen: freqGen(net), target: target.uuid } });
-    const ok = EW.decryptOk(await successesOf(test), num(target.system.rating));
+    const ok = EW.decryptOk(await successesOf(test), RC.deckRating(target));
     if (!ok) net.alert = num(net.alert) + 1;
     await RC.save(target, net);
     if (ok) await intruder.update({ [`flags.sr2e.ewDecrypted.${netKey(target)}`]: freqGen(net) });
@@ -616,8 +618,8 @@ export function registerEw() {
     const dec = intruder.flags?.sr2e?.ewDecrypted?.[netKey(target)];
     if (moduleRating(target, "rc-encryption") && (dec == null || num(dec) !== freqGen(net)))
       throw new Error("the network is encrypted: break it first (Rigger 2 p.69)");
-    const test = checkCard(net, messageId, { kind: "intercept", actor: op, maxDice: num(intruder.system.rating),
-      minTn: EW.interceptTn({ deckRating: num(target.system.rating), alert: net.alert }), bind: { freqGen: freqGen(net), target: target.uuid } });
+    const test = checkCard(net, messageId, { kind: "intercept", actor: op, maxDice: RC.deckRating(intruder),
+      minTn: EW.interceptTn({ deckRating: RC.deckRating(target), alert: net.alert }), bind: { freqGen: freqGen(net), target: target.uuid } });
     // The channels named BEFORE the roll, as recorded on its card (p.69; c5b1 r1 #7).
     const named = game.messages.get(messageId)?.flags?.sr2e?.ew?.named;
     const res = EW.interceptedChannels(await successesOf(test), Array.isArray(named) ? named : []);
@@ -649,7 +651,7 @@ export function registerEw() {
     const { SR2ESuccessRoll } = await import("./dice/sr2e-roll.mjs");
     // A captured system channel delivers its data to the intruder freely (p.70; 5b.0): no detection roll.
     const free = channel === "system" && channelAuthority(target, "system")?.actor === op;
-    const det = free ? { successes: 0 } : await SR2ESuccessRoll.successTest(num(target.system.rating), Math.max(2, ewSkillDice(op)));
+    const det = free ? { successes: 0 } : await SR2ESuccessRoll.successTest(RC.deckRating(target), Math.max(2, ewSkillDice(op)));
     const what = channel === "system" ? systemData(drone)
       : channel === "command" ? Object.entries(net.standingOrders ?? {}).map(([, o]) => `“${esc(o.text)}”`).join("; ") || "no orders on record"
       : "what the drones sense (the GM describes it)";
@@ -675,13 +677,13 @@ export function registerEw() {
     if (net.connection?.state !== "connected") throw new Error("that network isn't transmitting");
     const pe = moduleRating(intruder, "protocol-emulation"), ecm = await ecmOf(intruder);
     // Hot mike (optional p.90): jamming with the RC deck in lieu of ECM, +2 TN; the deck stands in for the ECM's rating and Flux.
-    const hotMike = kind === "jamming" && !ecm && r2Option("r2HotMike") && num(intruder.system.rating) > 0;
+    const hotMike = kind === "jamming" && !ecm && r2Option("r2HotMike") && RC.deckRating(intruder) > 0;
     if (kind === "jamming" ? !ecm && !hotMike : !pe) throw new Error(kind === "jamming" ? "jamming needs an ECM suite on the deck's vehicle (Rigger 2 p.71)" : "this needs a protocol emulation module on your deck (Rigger 2 p.70)");
-    const jamRating = hotMike ? num(intruder.system.rating) : ecm;
-    const tns = EW.mijiTns({ op: kind, targetDeckRating: num(target.system.rating), alert: net.alert, protocolEmulation: pe, ecm: jamRating, channels: chs.length, hotMike });
+    const jamRating = hotMike ? RC.deckRating(intruder) : ecm;
+    const tns = EW.mijiTns({ op: kind, targetDeckRating: RC.deckRating(target), alert: net.alert, protocolEmulation: pe, ecm: jamRating, channels: chs.length, hotMike });
     const aid = foundry.utils.randomID(16);
     net.ew ??= {};
-    net.ew[aid] = { op: kind, channel: chs[0], channels: chs, hotMike, intruderDeck: intruder.uuid, intruderOp: op.uuid, attackerRating: Math.max(num(intruder.system.rating), ecm),
+    net.ew[aid] = { op: kind, channel: chs[0], channels: chs, hotMike, intruderDeck: intruder.uuid, intruderOp: op.uuid, attackerRating: Math.max(RC.deckRating(intruder), ecm),
       protocolEmulation: pe, freqGen: freqGen(net), stamp: mijiStamp(net, intruder), tns,
       intruderFlux: kind === "jamming" && !hotMike ? Math.ceil(ecm * 1.5) : RC.deckFlux(intruder),
       defenderFlux: RC.deckFlux(target), state: "open", at: Date.now() };

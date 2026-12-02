@@ -29,6 +29,11 @@
   driver dice; outside a chase, equal Maneuver Scores and normal terrain) needing successes at least the missile's
   Intelligence, +2 per earlier attempt rolled on that launch. A broken lock: the missile misses. Phase 0 waits for an
   attempt still to be rolled (the GM can void one).
+- **Server system for CRDs** (setting "Rigger 2: server system for CRDs", p.89–90): a cranial remote deck's panel
+  offers **Use a server…** — a conventional deck becomes its server. The network then has the lower of the two
+  ratings, the server's Flux and range (centred on the server), either deck's accessories, and one subscriber and one
+  affiliation fewer; the server runs no network of its own. When the CRD's rigger leaves the server's range, every
+  drone is out of reach and a jumped-in rigger is dumped.
 
 ## 0.174.0 — 2026-11-27
 

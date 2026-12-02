@@ -20617,6 +20617,45 @@ function stubWorldSettings(keys) {
         });
       });
 
+      describe("The server system for CRDs (Part 6b.6, R2 p.89–90)", function () {
+        it("a CRD on a server: the lower rating, one drone fewer, the server's Flux and accessories, the server runs no network; out of the server's range every drone is lost", async function () {
+          this.timeout(40000);
+          const RCN = await import("../rc-net.mjs"), EWX = await import("../ew.mjs");
+          const A = await Actor.create({ name: "Quench CRD Rigger", type: "character" }); made.push(A);
+          const [crd] = await A.createEmbeddedDocuments("Item", [{ name: "Quench CRD", type: "cyberware", system: { rating: 2, installed: true }, flags: { sr2e: { rule: "rc-deck" } } }]);
+          const V = await mk("Quench Server Van", {});
+          const vItems = await V.createEmbeddedDocuments("Item", [{ name: "Quench Server Deck", type: "gear", system: { rating: 4 }, flags: { sr2e: { rule: "rc-deck" } } },
+            { name: "Quench Server ECCM", type: "gear", system: { rating: 5 }, flags: { sr2e: { rule: "rc-eccm" } } }]);
+          const server = vItems.find(i => i.name === "Quench Server Deck");
+          const drone = await mk("Quench CRD Drone", { vehicleType: "drone", pilot: 2 });
+          let err = null; try { await call("rcServe", { deckUuid: crd.uuid, serverUuid: server.uuid }); } catch (e) { err = e.message; }
+          assert.match(err ?? "", /optional rule/, "off: refused");
+          ON.add("r2CrdServer");
+          const scene = await Scene.create({ name: "Quench CRD", width: 20000, height: 1200, grid: { size: 100, distance: 100, units: "m" } });
+          try {
+            await call("rcServe", { deckUuid: crd.uuid, serverUuid: server.uuid });
+            assert.equal(RCN.serverOf(crd), server);
+            assert.equal(RCN.deckRating(crd), 2, "the lower rating");
+            assert.deepEqual(RCN.netLimits(crd), { subscribers: 3, affiliated: 1 }, "Rating 2, one fewer each: the CRD is a subscriber");
+            assert.equal(RCN.deckFlux(crd), RCN.deckFlux(server), "the server's Flux");
+            assert.equal(EWX.moduleRating(crd, "rc-eccm"), 5, "the server's ECCM is available to the CRD");
+            err = null; try { await call("rcConnect", { deckUuid: server.uuid, operatorUuid: A.uuid }); } catch (e) { err = e.message; }
+            assert.match(err ?? "", /server/, "the server runs no network of its own");
+            await call("rcSubscribe", { deckUuid: crd.uuid, vehicleUuid: drone.uuid, on: true });
+            await call("rcAffiliate", { deckUuid: crd.uuid, vehicleUuid: drone.uuid, on: true });
+            await call("rcConnect", { deckUuid: crd.uuid, operatorUuid: A.uuid });
+            err = null; try { await call("rcServe", { deckUuid: crd.uuid, serverUuid: null }); } catch (e) { err = e.message; }
+            assert.match(err ?? "", /disconnect/, "no change while connected");
+            // On one scene: the van and drone together, the rigger far beyond the server's range.
+            await scene.createEmbeddedDocuments("Token", [[V, 100], [drone, 200], [A, 19000]].map(([a, x]) => ({ actorId: a.id, actorLink: true, x, y: 100, name: a.name })));
+            await scene.view();
+            assert.isFalse(await RCN.crdLinked(crd), "out of the server's range");
+            await RCN.rangeSweep(A);
+            assert.ok(RCN.netOf(crd).unreachable?.[RCN.vKey(drone.uuid)], "the CRD loses the network: every drone out of reach");
+          } finally { ON.delete("r2CrdServer"); await scene.delete(); }
+        });
+      });
+
       describe("The security rigger (Part 5d-1, R2 p.77–80)", function () {
         it("a CCSS: assuming the body is Karma Pool only; Control a Room within the limits returns the pools; hardwired against EW", async function () {
           this.timeout(30000);

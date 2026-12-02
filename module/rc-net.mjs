@@ -78,6 +78,8 @@ export const deckActor = (deck) => deck?.parent ?? null;
 /** The deck's transmitter Flux (p.30; 5a.1): an RC deck is Flux 2, raised by a signal amplifier bound to it (R2 p.99). */
 export function deckFlux(deck) {
   if (isCcss(deck)) return 0;   // hardwired: no transmitter (p.79)
+  const server = serverOf(deck);
+  if (server) return deckFlux(server);   // a CRD on a server: the server's Flux (R2 p.90)
   const owner = deckActor(deck);
   // A deck on a vehicle is one of its transmitters (4a.3): engine boosts through its Electronics Port (≤ ⌊Body ÷ 2⌋,
   // R2 p.64), amplifiers and conditions all come from the vehicle's one Flux reader.
@@ -90,7 +92,7 @@ export const soleDeckId = (actor) => { const d = (actor?.items ?? []).filter(isR
 
 /** Reachability (5a.1): the vehicle within the deck's range from its holder; an unknown distance counts as reachable. */
 export async function reachable(deck, vehicle) {
-  const holder = deckActor(deck);
+  const server = serverOf(deck), holder = deckActor(server ?? deck);   // a served CRD's range is centred on the server (R2 p.90)
   if (!holder || !vehicle || holder === vehicle || isCcss(deck)) return true;   // a CCSS reaches its whole site
   const { distanceBetween } = await import("./vehicle-sensors.mjs");
   const d = distanceBetween(holder, vehicle);
@@ -117,7 +119,7 @@ export function networkControllerOf(vehicle) {
 
 /** The deck carries a bound IVIS master unit (a module counts for its `deckId` deck, or the actor's only deck). */
 export const hasIvisMaster = (deck) => (deckActor(deck)?.items ?? []).some(i => rcRuleOf(i) === "ivis-master"
-  && (i.flags?.sr2e?.deckId ?? soleDeckId(deckActor(deck))) === deck.id);
+  && (i.flags?.sr2e?.deckId ?? soleDeckId(deckActor(deck))) === deck.id) || (!!serverOf(deck) && hasIvisMaster(serverOf(deck)));
 /** The drone carries a working IVIS receiver module. */
 export const hasIvisReceiver = (v) => (v?.items ?? []).some(i => i.type === "vehicle_mod" && (i.system.modKey === "ivis-receiver" || rcRuleOf(i) === "ivis-receiver")
   && ["", "done", "factory"].includes(i.system.custom?.state ?? ""));
@@ -268,17 +270,23 @@ const combatNow = () => { const c = game.combat; return c?.started ? { combatId:
  */
 export async function rangeSweep(actor) {
   if (!game.users.activeGM?.isSelf || !isRigger2() || !actor) return;
-  const decks = rcIndex().decks.filter(d => deckActor(d) === actor
+  const decks = rcIndex().decks.filter(d => deckActor(d) === actor || deckActor(serverOf(d)) === actor
     || Object.values(netOf(d)?.affiliated ?? {}).some(a => a.uuid === actor.uuid));
   for (const deck of decks) await rcQueue(async () => {
     const net = freshNet(deck), out = {};
+    // A CRD out of its server's range loses the network (R2 p.90): every drone out of reach, a jumped-in rigger dumped.
+    const lost = !!serverOf(deck) && !(await crdLinked(deck));
     for (const [k, a] of Object.entries(net.affiliated)) {
       const v = fromUuidSync(a.uuid);
-      if (v && !(await reachable(deck, v))) out[k] = true;
+      if (v && (lost || !(await reachable(deck, v)))) out[k] = true;
     }
-    if (JSON.stringify(out) === JSON.stringify(net.unreachable ?? {})) return;
+    const op = lost && net.primary && net.operator ? fromUuidSync(net.operator) : null;
+    if (JSON.stringify(out) === JSON.stringify(net.unreachable ?? {}) && !op) return;
     net.unreachable = out;
+    let eid = null;
+    if (op) { const { pendDump } = await import("./rig-dump.mjs"); eid = await pendDump(op, { cause: "crd-out-of-range", deck }); net.primary = null; }
     await save(deck, net);
+    if (eid) { const { reconcileDumps } = await import("./rig-dump.mjs"); await op.update({ [`flags.sr2e.rigDumps.${eid}.state`]: "open" }); await reconcileDumps(op); }
   });
 }
 
@@ -384,7 +392,7 @@ export function registerRcNet() {
     const net = freshNet(deck), k = vKey(v.uuid);
     if (on) {
       if (net.subscribers.includes(v.uuid)) return net;
-      if (net.subscribers.length >= deckLimits(deck.system.rating).subscribers) throw new Error(`a Rating ${num(deck.system.rating)} deck holds ${deckLimits(deck.system.rating).subscribers} subscribers (Rigger 2 p.62)`);
+      if (net.subscribers.length >= netLimits(deck).subscribers) throw new Error(`a Rating ${deckRating(deck)} deck holds ${netLimits(deck).subscribers} subscribers (Rigger 2 p.62${serverOf(deck) ? ", one fewer on a server, p.89" : ""})`);
       net.subscribers.push(v.uuid);
     } else {
       if (net.affiliated[k]?.hardwired) throw new Error("a hardwired vehicle can't be removed (Rigger 2 p.64)");
@@ -410,7 +418,7 @@ export function registerRcNet() {
     }
     if (net.affiliated[k]) return net;
     if (!net.subscribers.includes(v.uuid)) throw new Error("subscribe the vehicle first (Rigger 2 p.62)");
-    if (Object.keys(net.affiliated).length >= deckLimits(deck.system.rating).affiliated) throw new Error(`a Rating ${num(deck.system.rating)} deck affiliates ${deckLimits(deck.system.rating).affiliated} vehicles at once (Rigger 2 p.64)`);
+    if (Object.keys(net.affiliated).length >= netLimits(deck).affiliated) throw new Error(`a Rating ${deckRating(deck)} deck affiliates ${netLimits(deck).affiliated} vehicles at once (Rigger 2 p.64${serverOf(deck) ? ", one fewer on a server, p.89" : ""})`);
     const { riggerAdapted } = await import("./vehicle-play.mjs");
     if (!networkCapable({ adapted: riggerAdapted(v), pilot: v.system.effective?.pilot ?? v.system.pilot })) throw new Error(`${v.name} isn't network-capable: it needs rigger adaptation and a Pilot Rating (Rigger 2 p.65)`);
     const other = networkOf(v);
@@ -429,6 +437,7 @@ export function registerRcNet() {
     if (!user.isGM && !op.testUserPermission(user, "OWNER")) throw new Error("not your character");
     const holder = deckActor(deck);
     if (!isCcss(deck) && holder?.type !== "vehicle" && holder !== op) throw new Error("only its owner runs a carried or implanted deck");
+    if (rcIndex().decks.some(d => d !== deck && serverOf(d) === deck)) throw new Error("this deck is a CRD's server: it runs no network of its own (Rigger 2 p.89)");
     // A control transfer voids the deck's live interference contests (5b.4), journalled before this write.
     if (CONTEST?.onControlChange && netOf(deck)?.operator !== op.uuid) await CONTEST.onControlChange(deck, "transfer");
     const net = freshNet(deck);
@@ -544,12 +553,12 @@ export function registerRcNet() {
     const other = networkOf(v);
     if (other && other !== deck) throw new Error(`${v.name} is already affiliated with another network`);
     if (await crewControlled(v)) throw new Error(`${v.name} is under a crew's control or has a chase driver (Rigger 2 p.64)`);
-    const lim = deckLimits(deck.system.rating);
+    const lim = netLimits(deck);
     if (!net.subscribers.includes(v.uuid)) {
-      if (net.subscribers.length >= lim.subscribers) throw new Error(`a Rating ${num(deck.system.rating)} deck holds ${lim.subscribers} subscribers (Rigger 2 p.62)`);
+      if (net.subscribers.length >= lim.subscribers) throw new Error(`a Rating ${deckRating(deck)} deck holds ${lim.subscribers} subscribers (Rigger 2 p.62)`);
       net.subscribers.push(v.uuid);
     }
-    if (!net.affiliated[k] && Object.keys(net.affiliated).length >= lim.affiliated) throw new Error(`a Rating ${num(deck.system.rating)} deck affiliates ${lim.affiliated} vehicles at once (Rigger 2 p.64)`);
+    if (!net.affiliated[k] && Object.keys(net.affiliated).length >= lim.affiliated) throw new Error(`a Rating ${deckRating(deck)} deck affiliates ${lim.affiliated} vehicles at once (Rigger 2 p.64)`);
     net.affiliated[k] = { ...(net.affiliated[k] ?? { since: combatNow(), at: Date.now() }), hardwired: true, uuid: v.uuid };
     return save(deck, net);
   })));
@@ -566,7 +575,7 @@ export function registerRcNet() {
     const keys = vs.map(v => vKey(v.uuid));
     if (keys.some(k => !net.affiliated[k])) throw new Error("every drone must be affiliated with this network");
     if (keys.includes(net.primary)) throw new Error("the primary needs no command (Rigger 2 p.65)");
-    if (keys.length > num(deck.system.rating)) throw new Error(`a group is at most ${num(deck.system.rating)} drones (the deck's rating)`);
+    if (keys.length > deckRating(deck)) throw new Error(`a group is at most ${deckRating(deck)} drones (the deck's rating)`);
     for (const v of vs) if (!(await reachable(deck, v))) throw new Error(`${v.name} is out of the deck's range (Rigger 2 p.64)`);
     // The card is bound to this deck and exactly these drones; the IVIS Pool is DERIVED from the operator's verified IVIS
     // Test card less what was put on this test — never a requested number — and each card settles once (c5a r1 #13).
@@ -674,7 +683,7 @@ export function registerRcNet() {
     if (!user.isGM) throw new Error("the GM sets a command's target number (Rigger 2 p.89)");
     const deck = fromUuidSync(deckUuid), net = freshNet(deck), p = programOf(net, id);
     if (!["proposed", "set"].includes(p.state)) throw new Error("that command is already programmed");
-    const why = preprogramTnRefusal(tn, deck.system.rating);
+    const why = preprogramTnRefusal(tn, deckRating(deck));
     if (why) throw new Error(why);
     Object.assign(p, { tn: num(tn), state: "set" });
     return save(deck, net);
@@ -732,6 +741,24 @@ export function registerRcNet() {
     for (const k of keys) net.standingOrders[k] = { text: p.text, successes: num(p.successes), obeyed: true, program: id, rev: num(net.rev) + 1 };
     return save(deck, net);
   }));
+
+  // A CRD on a server (R2 p.89–90; 6b.6): set or cleared while the CRD's network is disconnected. The server is a
+  // conventional deck the same user may run, not itself connected or serving another CRD.
+  gmOp("rcServe", ({ deckUuid, serverUuid = null }, user) => rcQueue(async () => {
+    if (!r2Option("r2CrdServer")) throw new Error("the server system for CRDs is an optional rule (Rigger 2 p.89): turn it on in the system settings");
+    const crd = load(deckUuid, user), net = freshNet(crd);
+    if (!isCrd(crd)) throw new Error("only a cranial remote deck runs on a server (Rigger 2 p.89)");
+    if (net.connection?.state === "connected") throw new Error("disconnect the CRD first");
+    if (serverUuid) {
+      const server = fromUuidSync(serverUuid);
+      if (!server || !isRcDeck(server) || isCcss(server) || isCrd(server)) throw new Error("the server is a conventional remote-control deck (Rigger 2 p.89)");
+      if (!mayRun(user, server)) throw new Error("not your deck");
+      if (netOf(server)?.connection?.state === "connected") throw new Error("the server deck is running its own network: disconnect it first");
+      if (rcIndex().decks.some(d => d !== crd && netOf(d)?.server === server.uuid)) throw new Error("that deck already serves another CRD");
+      net.server = server.uuid;
+    } else delete net.server;
+    return save(crd, net);
+  }));
 }
 
 /** Client helpers. */
@@ -740,7 +767,8 @@ export const rc = (op, args) => gmCall(op, args);
 /** The deck's Storage Memory in Mp (Rigger 2 p.89, p.99: the accessory's rating), every unit bound to this deck. */
 export function storageMp(deck) {
   const owner = deckActor(deck), sole = soleDeckId(owner);
-  return (owner?.items ?? []).filter(i => rcRuleOf(i) === "storage-memory" && (i.flags?.sr2e?.deckId ?? sole) === deck.id).reduce((n, i) => n + num(i.system.rating), 0);
+  const own = (owner?.items ?? []).filter(i => rcRuleOf(i) === "storage-memory" && (i.flags?.sr2e?.deckId ?? sole) === deck.id).reduce((n, i) => n + num(i.system.rating), 0);
+  return own + (serverOf(deck) ? storageMp(serverOf(deck)) : 0);   // a served CRD uses either deck's accessories (p.90)
 }
 /** Who programs the deck before the run: the character carrying it, else the network's operator. */
 export function programmer(deck, net = netOf(deck)) {
@@ -751,4 +779,34 @@ export function programmer(deck, net = netOf(deck)) {
 export function programmingDice(actor) {
   const sk = actor?.items?.find(i => i.type === "skill" && /^computer$/i.test(i.name));
   return nmpDice(actor) || num(sk?.system?.rating);
+}
+
+/* ── The server system for CRDs (Rigger 2 p.89–90; 6b.6, optional) ──────────────────────────────────────────────
+ * A cranial remote deck runs its network as a super-subscriber of a conventional deck: `rcNet.server` on the CRD's
+ * network. The network's rating is the lower of the two; either deck's accessories count; its Flux and range are the
+ * server's, centred on the server; the server controls one drone fewer; out of the server's range the CRD is dumped. */
+export const isCrd = (deck) => deck?.type === "cyberware" && rcRuleOf(deck) === "rc-deck";
+/** The live server of a CRD's network, or null (the option off, or the server gone). */
+export function serverOf(deck) {
+  const id = deck ? netOf(deck)?.server : null;
+  if (!id || !r2Option("r2CrdServer")) return null;
+  const s = fromUuidSync(id);
+  return s && isRcDeck(s) && !isCcss(s) && !isCrd(s) && s !== deck ? s : null;
+}
+/** The network's effective rating: the lower of a served CRD's and its server's. */
+export const deckRating = (deck) => { const r = num(deck?.system?.rating), s = serverOf(deck); return s ? Math.min(r, num(s.system.rating)) : r; };
+/** Subscribers and affiliations the network allows: the effective rating's, one fewer each on a server (the CRD is one). */
+export function netLimits(deck) {
+  const l = deckLimits(deckRating(deck));
+  return serverOf(deck) ? { subscribers: Math.max(0, l.subscribers - 1), affiliated: Math.max(0, l.affiliated - 1) } : l;
+}
+/** The CRD's holder within its server's range (an unknown distance counts as in range, as everywhere in Part 5). */
+export async function crdLinked(deck) {
+  const server = serverOf(deck);
+  if (!server) return true;
+  const { distanceBetween } = await import("./vehicle-sensors.mjs");
+  const d = distanceBetween(deckActor(deck), deckActor(server));
+  if (d == null) return true;
+  const r = fluxRange(deckFlux(server)), range = typeof r === "object" && r ? r.low : r;
+  return range != null && d <= range;
 }

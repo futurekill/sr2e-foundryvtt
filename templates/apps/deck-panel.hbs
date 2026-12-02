@@ -10,6 +10,8 @@
         <button type="button" data-action="connect"><i class="fas fa-plug"></i> Connect</button>
       {{/if}}
       · Subscribers {{subscribed}}/{{limits.subscribers}} · Affiliated {{affiliatedCount}}/{{limits.affiliated}} (Rigger 2 p.62, p.64)
+      {{#if crd}}<br>{{#if crd.server}}On the server <strong>{{crd.server}}</strong>: its Flux and range, the lower rating, either deck's accessories (Rigger 2 p.89–90){{#if crd.linkLost}} — <strong>out of the server's range</strong>{{/if}}{{/if}}
+        {{#unless connected}}<button type="button" data-action="serve" title="Run this CRD as a super-subscriber of a conventional deck (Rigger 2 p.89–90)"><i class="fas fa-server"></i> {{#if crd.server}}Change server{{else}}Use a server…{{/if}}</button>{{/unless}}{{/if}}
       {{#if onVehicle}}{{#if hardwired}}<em>Hardwired to {{holderName}}</em>{{#if gm}} <button type="button" data-action="hardwire" data-on="0">Un-hardwire</button>{{/if}}
       {{else}}<button type="button" data-action="hardwire" data-on="1" title="Permanently affiliate the vehicle carrying this deck: rigger adaptation + an Electronics Port to the deck (p.64)"><i class="fas fa-link"></i> Hardwire</button>{{/if}}{{/if}}
       {{#if hasPrimary}}<button type="button" data-action="ret" title="Simple Action (p.65)"><i class="fas fa-chair"></i> {{#if ccss}}Assume the body{{else}}Return to the captain's chair{{/if}}</button>{{/if}}

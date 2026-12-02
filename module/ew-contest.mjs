@@ -229,7 +229,7 @@ export function registerContest() {
                               [c.b]: (n) => { n.contests = [...new Set([...(n.contests ?? []), cid])]; } });
     }
     const op = fromUuidSync(iNet.operator), defOp = fromUuidSync(tNet.operator ?? "");
-    const tns = EW.mijiTns({ op: "interference", targetDeckRating: num(target.system.rating), alert: tNet.alert, protocolEmulation: pe });
+    const tns = EW.mijiTns({ op: "interference", targetDeckRating: RC.deckRating(target), alert: tNet.alert, protocolEmulation: pe });
     const xid = foundry.utils.randomID(16);
     c.exchanges[xid] = { initiator: intruder.uuid, target: target.uuid, iop: op.uuid, top: tNet.operator ?? "", tns,
       iflux: RC.deckFlux(intruder), tflux: RC.deckFlux(target), pe, rev: c.rev, stamp: stampOf(c), state: "open", at: Date.now() };
