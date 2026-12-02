@@ -321,8 +321,9 @@ export async function rangeSweep(actor) {
     if (gone) net.connection = { state: "disconnected", gen: num(net.connection.gen) + 1 };
     let eid = null;
     if (op) { const { pendDump } = await import("./rig-dump.mjs"); eid = await pendDump(op, { cause: "crd-out-of-range", deck }); net.primary = null; }
-    await save(deck, net);
-    for (const [vk, a] of goHome) {   // back on the network it was taken from, if that network still exists
+    // Home first, then off the taker (code review 6b-2 r1 #8): a failure in between leaves the `taken` entry for the next
+    // sweep to retry; the home write is idempotent.
+    for (const [vk, a] of goHome) {
       const home = fromUuidSync(a.taken.from ?? "");
       if (!home || !isRcDeck(home)) continue;
       const hNet = freshNet(home);
@@ -330,6 +331,7 @@ export async function rangeSweep(actor) {
       if (!(hNet.subscribers ?? []).includes(a.uuid)) hNet.subscribers = [...(hNet.subscribers ?? []), a.uuid];
       await save(home, hNet);
     }
+    await save(deck, net);
     if (eid) { const { reconcileDumps } = await import("./rig-dump.mjs"); await op.update({ [`flags.sr2e.rigDumps.${eid}.state`]: "open" }); await reconcileDumps(op); }
   });
 }

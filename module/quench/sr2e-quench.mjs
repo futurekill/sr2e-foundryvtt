@@ -13977,7 +13977,19 @@ function stubWorldSettings(keys) {
             assert.equal(M.launchesOf(vb).LXQUENCH00000001.state, "resolved", "the Ram is the hit");
             assert.notOk(game.actors.get("LXQUENCH00000001"), "the missile leaves play");
             assert.notOk(ch(combat).entries[ext.eid], "and the chase");
-          } finally { game.settings.get = g; await game.actors.get("LXQUENCH00000001")?.delete(); }
+            // A second missile whose Ram misses flies past: the flight ends without a hit.
+            await vb.update({ "flags.sr2e.launches.LXQUENCH00000002": { ...M.launchesOf(vb).LXQUENCH00000001, id: "LXQUENCH00000002", state: "launched", extended: null, round: combat.round } });
+            await vb.update({ "flags.sr2e.launches.LXQUENCH00000002.-=extended": null });
+            await gmCall("chasePair", { combatId: combat.id, pid: Object.keys(ch(combat).pairs).find(k => ch(combat).pairs[k].quarry === A), pursuer: B, quarry: A, distance: 3000 });
+            const ext2 = await X.maybeExtend(vb, "LXQUENCH00000002", combat);
+            assert.ok(ext2, "a second flight");
+            await gmCall("chasePair", { combatId: combat.id, pid: ext2.pid, pursuer: ext2.eid, quarry: A, distance: 0 });
+            await rollDp(combat, ext2.eid);
+            const miss = await act(combat, ext2.eid, "ram", { target: A }, 0.99);   // all 1s
+            assert.equal(miss.successes, 0);
+            assert.equal(M.launchesOf(vb).LXQUENCH00000002.state, "lost", "a missed Ram ends the flight");
+            assert.notOk(game.actors.get("LXQUENCH00000002"), "and the missile leaves play");
+          } finally { game.settings.get = g; for (const id of ["LXQUENCH00000001", "LXQUENCH00000002"]) await game.actors.get(id)?.delete(); }
         });
       });
 
@@ -20815,7 +20827,7 @@ function stubWorldSettings(keys) {
             assert.equal(EWX.droneTestMod(far), 0, "the far drone feels nothing");
             assert.equal(EWX.channelBoxesOf(RCN.netOf(dA), "command"), 0, "the network's own monitor is untouched");
             // Take the near drone's command channel to 10: lost for it alone, and it's the intruder's.
-            await dA.update({ [`flags.sr2e.rcNet.partial.${aid}.boxes`]: 9 });
+            await dA.update({ [`flags.sr2e.rcNet.partial.${aid}.boxes`]: 9, [`flags.sr2e.rcNet.partial.${aid}.boxesBy.${RCN.vKey(near.uuid)}`]: 9 });
             await miji();
             assert.ok(RCN.lostFor(RCN.netOf(dA), RCN.vKey(near.uuid), "command"), "the near drone's command carrier is lost");
             assert.notOk(RCN.lostFor(RCN.netOf(dA), RCN.vKey(far.uuid), "command"), "not the far drone's");

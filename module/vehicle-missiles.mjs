@@ -357,6 +357,8 @@ const admit = (combat, round, id, state) => enqueueAttack(`round:${combat.id}`,
  * launched, else released), post each pending launch's card once, and report what is still waiting.
  */
 export async function missileCloseStage(combat, r) {
+  // An extension a stopped client never made (or left pending) is made now, before any Phase 0 strike (6b-2 r1 #3, #4).
+  await (await import("./extended-missiles.mjs")).resumePending(combat);
   const adm = combat.getFlag("sr2e", "launchAdmit")?.[r] ?? {};
   const waiting = [];
   for (const [id, x] of Object.entries(adm)) {
@@ -367,7 +369,10 @@ export async function missileCloseStage(combat, r) {
       // missile is either spent and recorded (launched) or never spent (released).
       const w = fromUuidSync(x.weaponUuid);
       const rec = w ? await gmCall("ammo", { action: "cancel", weaponUuid: w.uuid, eventId: id }).catch(() => null) : null;
-      if (rec?.payload && holder) await recordLaunch(holder, x.args, rec.payload, combat);
+      if (rec?.payload && holder) {
+        await recordLaunch(holder, x.args, rec.payload, combat);
+        await (await import("./extended-missiles.mjs")).maybeExtend(holder, id, combat).catch(err => console.error("SR2E | extended missile", err));
+      }
       await combat.update({ [`flags.sr2e.launchAdmit.${r}.${id}.state`]: rec?.payload ? "launched" : "released" });
       if (!rec?.payload) continue;
     }
@@ -521,8 +526,27 @@ async function removeExtended(holder, launchId) {
 export async function strikeFromTest(holderUuid, launchId, messageId) {
   const holder = fromUuidSync(holderUuid), l = launchesOf(holder)[launchId];
   if (!l?.extended || TERMINAL.has(l.state) || l.state === "struck") return;
+  // The Hide came first only if it already broke the lock; an attempt still unrolled is too late (6b-2 r1 #1).
+  const combat = game.combats.get(l.combatId);
+  if (combat?.getFlag("sr2e", "lockBroken")?.[launchId]) return settleExtended(holderUuid, launchId, "lost", "its lock was broken first");
+  const pending = Object.entries(combat?.getFlag("sr2e", "lockBreaks")?.[launchId] ?? {}).filter(([, b]) => b.state === "reserved");
+  if (pending.length) await combat.update(Object.fromEntries(pending.map(([n]) => [`flags.sr2e.lockBreaks.${launchId}.${n}.state`, "void"])));
   await hq(holderUuid, () => holder.update({ [`flags.sr2e.launches.${launchId}.state`]: "struck", [`flags.sr2e.launches.${launchId}.messageId`]: messageId }));
   const gunner = fromUuidSync(l.gunnerUuid);
   if (gunner && !damageCard(messageId)) await missileWeapon(gunner, l)._rollWeaponAttack({ ...attackOptions(l, launchId, 0), resumeTest: messageId });
   await hq(holderUuid, () => holder.update({ [`flags.sr2e.launches.${launchId}.state`]: "resolved" }));
+}
+
+/** End an extended flight without a hit (GM): the launch terminal, a card, the missile out of play. Idempotent. */
+export async function settleExtended(holderUuid, launchId, state, why) {
+  const holder = fromUuidSync(holderUuid);
+  const changed = await hq(holderUuid, async () => {
+    const l = launchesOf(holder)[launchId];
+    if (!l || TERMINAL.has(l.state)) return false;
+    await holder.update({ [`flags.sr2e.launches.${launchId}.state`]: state });
+    return true;
+  });
+  const l = launchesOf(holder)[launchId];
+  if (changed) await card(holder, `<strong>${esc(l?.payload?.ammoName)}</strong> ${esc(why)} (Rigger 2 p.89).`);
+  await removeExtended(holder, launchId);
 }

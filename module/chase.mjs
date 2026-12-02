@@ -473,7 +473,8 @@ async function resolve({ combatId, aid, messageId }, user) {
         patch[`pairs.${pid}.distance`] = 0;
         patch[`pairs.${pid}.rev`] = (p.rev ?? 0) + 1;
       }
-      if (read.successes > 0) effects.push({ type: "missileHit", aid, holderUuid: ch.entries[a.eid].missile.holderUuid,
+      // Landed: the hit. Missed: the missile flies past — the flight ends (code review 6b-2 r1 #2).
+      effects.push({ type: read.successes > 0 ? "missileHit" : "missileMiss", aid, holderUuid: ch.entries[a.eid].missile.holderUuid,
         launchId: ch.entries[a.eid].missile.launchId, messageId });
     } else if (a.kind === "accelerate" || a.kind === "brake") {
       result.speeds = {};
@@ -540,12 +541,13 @@ async function applyEffects(combat, aid) {
     if (fx.type === "over") await chargeOver(combat, a.round, fx.eid);
     if (fx.type === "ram") await applyRam(fx);
     if (fx.type === "missileHit") await (await import("./extended-missiles.mjs")).missileHit(fx);
+    if (fx.type === "missileMiss") await (await import("./extended-missiles.mjs")).missileGone({ ...fx, why: "misses its Ram and flies past" });
   }
   await cq(combat.id, async () => {
     if (chaseOf(combat).actions?.[aid]?.state === "resolving") await write(combat, { [`actions.${aid}.state`]: "done" });
   });
   // The missile has struck: it leaves play once its action is done (its entry can't go while the action is in flight).
-  for (const fx of a.effects ?? []) if (fx.type === "missileHit") {
+  for (const fx of a.effects ?? []) if (fx.type === "missileHit" || fx.type === "missileMiss") {
     const holder = fromUuidSync(fx.holderUuid), l = holder?.getFlag("sr2e", "launches")?.[fx.launchId];
     if (l) await (await import("./extended-missiles.mjs")).removeMissile(l, combat);
   }
@@ -854,9 +856,16 @@ async function removeEntry({ combatId, eid }, user) {
     if (Object.values(ch.actions ?? {}).some(a => !TERMINAL.has(a.state) && involves(a, [eid]))) throw new Error("finish or cancel its rolls first");
     const patch = { [`entries.-=${eid}`]: null, [`left.${leftKey(e.uuid)}`]: combat.round };
     for (const [pid, p] of Object.entries(ch.pairs ?? {})) if (p.pursuer === eid || p.quarry === eid) patch[`pairs.-=${pid}`] = null;
+    // Extended-range missiles whose flight this ends (code review 6b-2 r1 #5): the missile itself, or its target.
+    const flights = Object.entries(ch.entries).filter(([id, x]) => x?.missile && (id === eid
+      || Object.values(ch.pairs ?? {}).some(p => p?.pursuer === id && p.quarry === eid))).map(([, x]) => ({ ...x.missile, self: x === e }));
     await write(combat, patch);
+    return flights;
+  })).then(async (flights) => {
+    if (Array.isArray(flights)) for (const f of flights) await (await import("./extended-missiles.mjs"))
+      .missileGone({ holderUuid: f.holderUuid, launchId: f.launchId, why: f.self ? "leaves the chase" : "loses its target: it left the chase" });
     return true;
-  }));
+  });
 }
 
 /** Add or edit a pursuit pair (GM): who chases whom, how far apart (p.42 step 1). */

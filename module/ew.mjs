@@ -148,6 +148,12 @@ export function droneTestMod(vehicle) {
 /** Partial operations while the option is on (none otherwise: a switched-off rule affects nothing). */
 const livePartial = (net) => (r2Option("r2PartialMiji") ? net?.partial ?? {} : {});
 /** A network's degradation for one kind of test (comprehension, ivis, indirect …) on the given channels. */
+/** One drone's degradation for a kind of test: the network's monitors plus any partial MIJI on it (6b.7; 6b-2 r1 #10). */
+export function droneNetTestMod(deck, vk, kind, channels) {
+  if (!isRigger2()) return 0;
+  const net = RC.netOf(deck), backup = RC.backupOf(net);
+  return EW.degradationMod(EW.droneMonitors(net?.monitors ?? {}, livePartial(net), vk, backup), kind, channels, backup);
+}
 export const netTestMod = (deck, kind, channels) => !isRigger2() ? 0 : EW.degradationMod(RC.netOf(deck)?.monitors ?? {}, kind, channels, RC.backupOf(RC.netOf(deck)));
 /**
  * The remotely rigged drone's simsense jamming, on EVERY Success Test of the rigger like a damage modifier (p.72; 5b.3):
@@ -877,6 +883,8 @@ export function registerEw() {
     if (!eccm) throw new Error("regenerating needs an ECCM module on the deck (Rigger 2 p.72)");
     const test = checkCard(net, messageId, { kind: "regen", actor: op, maxDice: eccm, minTn: EW.regenTn({ deckRating: p.attackerRating }) });
     const cleared = Math.min(num(p.boxes), EW.regenBoxes(await successesOf(test)));
+    // Every drone's share comes down by the cleared boxes (code review 6b-2 r1 #9).
+    if (p.boxesBy) for (const vk of Object.keys(p.boxesBy)) p.boxesBy[vk] = Math.max(0, num(p.boxesBy[vk]) - cleared);
     p.boxes = num(p.boxes) - cleared;
     // Nothing left to feel and no lost carrier: the operation is over.
     if (!p.boxes && !Object.values(p.filled ?? {}).some(l => l.length)) { p.state = "ended"; if (net.bogus) delete net.bogus[partialId]; }
@@ -947,7 +955,7 @@ const stampOk = (net, x) => !!x.stamp && JSON.stringify(mijiStamp(net, fromUuidS
  */
 export function commandTest(op, targetDeck, v, tableTn) {
   return comprehensionTest({ pilot: v.system.effective?.pilot ?? v.system.pilot ?? 0, specDice: RC.nmpDice(op), tableTn,
-    jumpedCommandingSecondary: !!RC.primaryOf(op.uuid), degradation: netTestMod(targetDeck, "comprehension", ["command"]) });
+    jumpedCommandingSecondary: !!RC.primaryOf(op.uuid), degradation: droneNetTestMod(targetDeck, RC.vKey(v.uuid), "comprehension", ["command"]) });
 }
 
 /** One drone's system-channel data (p.69): position, heading, ammunition, damage. */
@@ -1046,15 +1054,19 @@ async function settleMiji(target, net, aid) {
 async function settlePartial(target, net, aid) {
   const x = net.ew[aid], backup = RC.backupOf(net);
   const chs = x.channels?.length ? x.channels : [x.channel];
-  const drones = (x.partial.drones ?? []).filter(vk => net.affiliated?.[vk]);
+  // Only drones STILL in range when it settles (code review 6b-2 r1 #6: one may have left while the dice were out).
+  const inRangeNow = await dronesInRange(fromUuidSync(x.intruderDeck ?? ""), target, x.partial.range);
+  const drones = (x.partial.drones ?? []).filter(vk => net.affiliated?.[vk] && inRangeNow.includes(vk));
   const hits = Math.min(EW.SIGNAL_BOXES, EW.mijiNet(x.intruder.successes, x.defender.successes));
   const carriers = [...new Set(chs.map(c => EW.route(backup, c)))];
   const before = (vk, phys) => EW.channelBoxes(EW.droneMonitors(net.monitors, livePartial(net), vk, backup)[phys]);
   const filled = hits > 0 ? EW.partialFills(drones, carriers, hits, before) : {};
   x.state = "done"; x.boxes = hits;
+  // Per drone, only what fits under 10 on its fullest carrier (code review 6b-2 r1 #9).
+  const boxesBy = Object.fromEntries(drones.map(vk => [vk, Math.max(0, Math.min(hits, ...carriers.map(ph => EW.SIGNAL_BOXES - before(vk, ph))))]));
   if (hits > 0 && drones.length) {
     (net.partial ??= {})[aid] = { op: x.op, channels: chs, attackerKey: x.intruderDeck, intruderOp: x.intruderOp, attackerRating: x.attackerRating,
-      protocolEmulation: x.protocolEmulation, drones, boxes: hits, filled, range: x.partial.range, state: "live", at: Date.now(),
+      protocolEmulation: x.protocolEmulation, drones, boxes: Math.max(0, ...Object.values(boxesBy)), boxesBy, filled, range: x.partial.range, state: "live", at: Date.now(),
       ...((x.op === "meaconing" || x.op === "intrusion") && filled[EW.route(backup, "command")]?.length
         ? { authority: { freqGen: freqGen(net), connGen: num(x.stamp?.iconn) } } : {}) };
     if (x.op === "intrusion") (net.bogus ??= {})[aid] = { channel: chs[0], net: hits, cancelled: 0, attackerKey: x.intruderDeck,

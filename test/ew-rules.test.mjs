@@ -123,6 +123,11 @@ describe("Partial MIJI (R2 p.90; 6b.7)", () => {
     expect(degradationMod(droneMonitors(monitors, partial, "d1"), "comprehension", ["command"])).toBe(signalBand(6).tn);
     expect(channelBoxes(droneMonitors({}, { ...partial, a1: { ...partial.a1, state: "ended" } }, "d1").command)).toBe(0, "an ended operation is gone");
   });
+  it("each drone carries only its own applied boxes (capped when the operation landed)", () => {
+    const p = { a1: { ...partial.a1, drones: ["d1", "d2"], boxes: 4, boxesBy: { d1: 1, d2: 4 } } };
+    expect(channelBoxes(droneMonitors({}, p, "d1").command)).toBe(1);
+    expect(channelBoxes(droneMonitors({}, p, "d2").command)).toBe(4);
+  });
   it("a filled carrier is lost for its drones only; the fill is the hit that reaches 10", () => {
     const net = { partial: { a1: { ...partial.a1, filled: { command: ["d1"] } } } };
     expect(droneCarrierLost(net, "d1", "command")).toBe(true);

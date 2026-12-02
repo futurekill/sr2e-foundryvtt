@@ -160,9 +160,11 @@ export function droneMonitors(monitors = {}, partial = {}, vk, backup = null) {
   const out = {};
   for (const [ch, m] of Object.entries(monitors ?? {})) out[ch] = { entries: { ...(m?.entries ?? {}) } };
   for (const [aid, p] of Object.entries(partial ?? {})) {
-    if (p?.state !== "live" || !(p.drones ?? []).includes(vk) || !((Number(p.boxes) || 0) > 0)) continue;
+    // Each drone's own applied boxes (capped at its free boxes when the operation landed), else the operation's.
+    const boxes = Number(p?.boxesBy?.[vk] ?? p?.boxes) || 0;
+    if (p?.state !== "live" || !(p.drones ?? []).includes(vk) || !(boxes > 0)) continue;
     for (const phys of new Set((p.channels ?? []).map(c => route(backup, c))))
-      (out[phys] ??= { entries: {} }).entries[`partial-${aid}`] = { op: p.op, boxes: Number(p.boxes) || 0, attackerKey: p.attackerKey, partial: aid };
+      (out[phys] ??= { entries: {} }).entries[`partial-${aid}`] = { op: p.op, boxes, attackerKey: p.attackerKey, partial: aid };
   }
   return out;
 }

@@ -191,6 +191,18 @@ export const onControlChange = (deck, kind) => withWork(async () => {
   for (const c of mine) {
     if (!live(c)) continue;   // voided by an earlier takeover in this same pass
     const other = otherOf(c, deck.uuid), oNet = RC.netOf(fromUuidSync(other) ?? null);
+    if (c.partial) {
+      // A partial contest (6b.7): the defender leaving hands over only the contested drones still in range; the intruder
+      // leaving withdraws it (code review 6b-2 r1 #7).
+      if (kind === "exit" && deck.uuid === c.b && oNet?.connection?.state === "connected" && oNet.operator) {
+        const cur = WORK?.get(c.b) ?? RC.netOf(deck), rec = cur?.partial?.[`c-${c.id}`];
+        const inRangeNow = await dronesInRange(fromUuidSync(c.a), deck, c.partial.range);
+        const taken = (rec ? rec.drones : c.partial.drones).filter(vk => cur?.affiliated?.[vk] && inRangeNow.includes(vk));
+        partialTakeStep(c, cur, rec, { taken, left: [], boxes: 0 });
+        takenPartial(c);
+      } else endStep(c, kind === "exit" ? "withdrawn" : "void");
+      continue;
+    }
     if (kind === "exit" && oNet?.connection?.state === "connected" && oNet.operator) {
       takeStep(j, c, other, deck.uuid);
       handled = true;
@@ -326,13 +338,35 @@ async function settlePartial(j, c, xid, hits) {
   const cur = (u) => WORK?.get(u) ?? RC.netOf(fromUuidSync(u));
   const tNet = cur(c.b), backup = RC.backupOf(tNet), sys = sysOf(tNet), rid = `c-${c.id}`;
   const rec = tNet?.partial?.[rid];
-  const drones = (rec ? rec.drones : c.partial.drones).filter(vk => tNet?.affiliated?.[vk]);
+  // Only drones still in range now (code review 6b-2 r1 #6).
+  const inRangeNow = await dronesInRange(fromUuidSync(c.a), target, c.partial.range);
+  const drones = (rec ? rec.drones : c.partial.drones).filter(vk => tNet?.affiliated?.[vk] && inRangeNow.includes(vk));
   if (!drones.length) { endStep(c, "void"); await saveJournal(j); await applyPending(j); return { void: true }; }
   const others = { ...(tNet.partial ?? {}) }; delete others[rid];
   const before = (vk) => EW.channelBoxes(EW.droneMonitors(tNet.monitors, others, vk, backup)[sys]) + (Number(rec?.boxes) || 0);
   const boxes = Math.min(EW.SIGNAL_BOXES - Math.min(...drones.map(before)), hits);
   const taken = boxes > 0 ? drones.filter(vk => before(vk) < EW.SIGNAL_BOXES && before(vk) + boxes >= EW.SIGNAL_BOXES) : [];
   const left = drones.filter(vk => !taken.includes(vk));
+  partialTakeStep(c, tNet, rec, { taken, left, boxes });
+  x.state = "done";
+  if (!left.length) takenPartial(c);
+  await saveJournal(j);
+  await applyPending(j);
+  const names = (l) => l.map(vk => esc(fromUuidSync(tNet.affiliated?.[vk]?.uuid ?? "")?.name ?? "?")).join(", ");
+  await card(`Partial interference on ${esc(target?.name)} (Rigger 2 p.72, 90): ${x.intruder.successes} vs ${x.defender.successes} — ${boxes
+    ? `${boxes} box${boxes === 1 ? "" : "es"} on the system channel of ${names(drones)}${taken.length ? `; <strong>${names(taken)} now obey ${esc(fromUuidSync(winnerDeck)?.parent?.name ?? "the winner")}</strong>` : ""}`
+    : "no effect"}.`, null, { whisper: ChatMessage.getWhisperRecipients("GM").map(u => u.id) });
+  return { boxes, taken: taken.length > 0, takenDrones: taken, loser: c.b, winner: winnerDeck, partial: true };
+}
+
+/**
+ * The journal step of a partial contest (6b.7): the target's overlay record (its drones left in the contest and the
+ * total boxes) and every TAKEN drone moved to the winner's network (scoped: `taken`, back home out of its range); a
+ * jumped-in rigger in a taken drone is dumped.
+ */
+function partialTakeStep(c, tNet, rec, { taken, left, boxes }) {
+  const winnerDeck = c.a, rid = `c-${c.id}`;
+  const cur = (u) => WORK?.get(u) ?? RC.netOf(fromUuidSync(u));
   const op = tNet.operator, wOp = cur(winnerDeck)?.operator ?? null;
   const dumps = taken.includes(tNet.primary) && op ? [{ actor: op, eid: `pcontest${c.id}`.slice(0, 16), deck: c.b }] : [];
   makeStep(c, "exchange", {
@@ -361,15 +395,11 @@ async function settlePartial(j, c, xid, hits) {
       }
     } } : {})
   }, dumps);
-  x.state = "done";
-  if (!left.length) { c.state = "taken"; c.winner = winnerDeck; c.loser = c.b; makeStep(c, "taken", { [c.a]: dropContest(c.id), [c.b]: dropContest(c.id) }); }
-  await saveJournal(j);
-  await applyPending(j);
-  const names = (l) => l.map(vk => esc(fromUuidSync(tNet.affiliated?.[vk]?.uuid ?? "")?.name ?? "?")).join(", ");
-  await card(`Partial interference on ${esc(target?.name)} (Rigger 2 p.72, 90): ${x.intruder.successes} vs ${x.defender.successes} — ${boxes
-    ? `${boxes} box${boxes === 1 ? "" : "es"} on the system channel of ${names(drones)}${taken.length ? `; <strong>${names(taken)} now obey ${esc(fromUuidSync(winnerDeck)?.parent?.name ?? "the winner")}</strong>` : ""}`
-    : "no effect"}.`, null, { whisper: ChatMessage.getWhisperRecipients("GM").map(u => u.id) });
-  return { boxes, taken: taken.length > 0, takenDrones: taken, loser: c.b, winner: winnerDeck, partial: true };
+}
+/** A partial contest with nothing left to fight over: taken, off both decks. */
+function takenPartial(c) {
+  c.state = "taken"; c.winner = c.a; c.loser = c.b;
+  makeStep(c, "taken", { [c.a]: dropContest(c.id), [c.b]: dropContest(c.id) });
 }
 
 /* ── Client ───────────────────────────────────────────────────────────────────────────────────────────────────── */

@@ -315,7 +315,8 @@ export class DeckPanel extends HandlebarsApplicationMixin(ApplicationV2) {
     const pilot = groupPilot(group.map(v => v.system.effective?.pilot ?? v.system.pilot ?? 0));
     const jumpedElsewhere = !!primaryOf(op.uuid);   // jumped into a primary, commanding secondaries (p.65)
     const c = comprehensionTest({ pilot, specDice: nmpDice(op), ivis: split.test, tableTn: Number(res.tn) || 4, jumpedCommandingSecondary: jumpedElsewhere,
-      degradation: EWX.netTestMod(this.deck, "comprehension", ["command"]) });   // command jamming (R2 p.71; 5b.3)
+      // command jamming (R2 p.71; 5b.3): the worst any drone of the group feels, partial MIJI included (6b.7)
+      degradation: Math.max(0, ...group.map(v => EWX.droneNetTestMod(this.deck, vKey(v.uuid), "comprehension", ["command"]))) });
     const roll = await lead.rollSuccessTest(c.dice, c.tn, { label: `Group Comprehension Test: "${esc(res.text || "command")}" (${group.length} drones, Pilot ${pilot}${split.test ? `, +${split.test} IVIS` : ""}; Rigger 2 p.66)`,
       flags: { sr2e: { rcCommand: { deckUuid: this.deck.uuid, vehicleUuids: group.map(v => v.uuid), ivisMessageId: ivisMsg || "", ivisToTest: split.test } } } });
     if (!roll) return;
@@ -506,7 +507,7 @@ export class DeckPanel extends HandlebarsApplicationMixin(ApplicationV2) {
       ok: { label: "Roll Comprehension", callback: (_e2, b) => new foundry.applications.ux.FormDataExtended(b.form).object } }).catch(() => null);
     if (!res) return;
     const t = comprehensionTest({ pilot, specDice: spec, tableTn: Number(res.tn) || 4, jumpedCommandingSecondary: jumpedElsewhere,
-      degradation: EWX.netTestMod(this.deck, "comprehension", ["command"]) });
+      degradation: EWX.droneNetTestMod(this.deck, vKey(v.uuid), "comprehension", ["command"]) });   // this drone's own channels (6b.7)
     const roll = await v.rollSuccessTest(t.dice, t.tn, { label: `Comprehension Test: "${esc(res.text || "command")}" (Rigger 2 p.66)`, isResistance: false,
       flags: { sr2e: { rcCommand: { deckUuid: this.deck.uuid, vehicleUuids: [v.uuid] } } } });
     if (!roll) return;
