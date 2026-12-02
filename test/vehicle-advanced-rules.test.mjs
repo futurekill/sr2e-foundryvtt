@@ -1,6 +1,6 @@
 // Rigger 2 advanced options, Part 6b (R2 p.87–90 rendered 2026-11-27; docs/PLAN-vehicles-phase2.md 6b).
 import { describe, it, expect } from "vitest";
-import { footprintFlux, footprintRating, footprintReduceTn, footprintOp, barrageBoxes, barrageRange, barrageSignature } from "../module/rules/vehicle-advanced-rules.mjs";
+import { footprintFlux, footprintRating, footprintReduceTn, footprintOp, barrageBoxes, barrageRange, barrageSignature, preprogramCost, preprogramTnRefusal } from "../module/rules/vehicle-advanced-rules.mjs";
 
 describe("Footprint (R2 p.87–88)", () => {
   it("Josie: an RC deck (Flux 8) and a radio (Flux 6): (8 + 6) ÷ 10 = 1.4 → Footprint 1", () => {
@@ -34,5 +34,18 @@ describe("Barrage jamming (R2 p.90)", () => {
     expect(barrageSignature(6, 5)).toEqual({ signature: 4, excess: 0 });
     expect(barrageSignature(4, 9)).toEqual({ signature: 2, excess: 2 });
     expect(barrageSignature(1, 4)).toEqual({ signature: 1, excess: 2 });
+  });
+});
+
+describe("Pre-programmed drone commands (R2 p.89)", () => {
+  it("(TN² × 100) ÷ successes Mp; TN ÷ successes hours; 0 successes = failure", () => {
+    expect(preprogramCost(4, 2)).toEqual({ mp: 800, hours: 2 });
+    expect(preprogramCost(6, 4)).toEqual({ mp: 900, hours: 1.5 });
+    expect(preprogramCost(6, 0)).toBeNull();
+  });
+  it("complexity no higher than the deck's rating", () => {
+    expect(preprogramTnRefusal(4, 4)).toBeNull();
+    expect(preprogramTnRefusal(5, 4)).toMatch(/rating/);
+    expect(preprogramTnRefusal(1, 4)).toMatch(/at least 2/);
   });
 });

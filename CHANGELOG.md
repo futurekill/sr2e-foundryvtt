@@ -19,6 +19,11 @@
   channel, range = the standard range ÷ 20 (ruling R6-2). While it keeps jamming, its Signature drops 1 per 2 Flux
   used, not below 2; the reduction past 2 cancels ECM and ED raises against it. Switching the ECM off, or **Stop**,
   ends it.
+- **Pre-programmed drone commands** (setting "Rigger 2: pre-programmed drone commands", p.89): with Storage Memory on
+  the deck, the deck panel lists programs. The rigger proposes a command, the GM sets its target number (no higher
+  than the deck's rating), and a Non-Matrix Programming Test reserves (TN² × 100) ÷ successes Mp and takes TN ÷
+  successes hours (0 successes: no program). The GM marks it ready; **Run** (a Free Action) makes it the chosen
+  drones' standing order with no Comprehension Test.
 
 ## 0.174.0 — 2026-11-27
 

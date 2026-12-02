@@ -28,7 +28,7 @@ export class DeckPanel extends HandlebarsApplicationMixin(ApplicationV2) {
       command: DeckPanel.#command, hardwire: DeckPanel.#hardwire, groupCommand: DeckPanel.#groupCommand, ivisEnd: DeckPanel.#ivisEnd,
       ewDecrypt: DeckPanel.#ewDecrypt, ewIntercept: DeckPanel.#ewIntercept, ewChoose: DeckPanel.#ewChoose, ewRead: DeckPanel.#ewRead,
       ewMiji: DeckPanel.#ewMiji, ewRegen: DeckPanel.#ewRegen, ewReconnect: DeckPanel.#ewReconnect, ewBlock: DeckPanel.#ewBlock, ewCommand: DeckPanel.#ewCommand,
-      ewInterfere: DeckPanel.#ewInterfere }
+      ewInterfere: DeckPanel.#ewInterfere, program: DeckPanel.#program }
   };
   static PARTS = { body: { template: "systems/sr2e/templates/apps/deck-panel.hbs", scrollable: [".deck-body"] } };
 
@@ -73,6 +73,9 @@ export class DeckPanel extends HandlebarsApplicationMixin(ApplicationV2) {
       limits: lim, subscribed: rows.length, affiliatedCount: rows.filter(x => x.affiliated).length,
       connected: net.connection?.state === "connected", operator: op?.name ?? null, jacked: rigEligible(op ?? this.holder),
       hasPrimary: !!net.primary, rows,
+      programs: r2Option("r2Preprogrammed") && !RCX.isCcss(d) ? { storage: RCX.storageMp(d), used: Object.values(net.programs ?? {}).filter(p => ["programming", "ready"].includes(p.state)).reduce((n, p) => n + (Number(p.mp) || 0), 0),
+        list: Object.entries(net.programs ?? {}).map(([id, p]) => ({ id, ...p, mp: p.mp != null ? Math.round(p.mp * 10) / 10 : null, hours: p.hours != null ? Math.round(p.hours * 100) / 100 : null,
+          proposed: p.state === "proposed", set: p.state === "set", programming: p.state === "programming", ready: p.state === "ready" })) } : null,
       ivis: Object.entries(net.ivis ?? {}).map(([gid, g]) => {
         const vs = (g.drones ?? []).map(k => rows.find(r => vKey(r.uuid) === k)).filter(Boolean);
         return { gid, task: g.task, pool: g.pool, balance: vs.length ? ivisBalance(fromUuidSync(vs[0].uuid)) : 0, drones: vs.map(r => r.name).join(", ") };
@@ -208,6 +211,46 @@ export class DeckPanel extends HandlebarsApplicationMixin(ApplicationV2) {
   static #ivisEnd(_e, el) { return rc("rcIvisEnd", { deckUuid: this.deck.uuid, gid: el.dataset.gid }).catch(warn); }
 
   /** A group command (p.66–67): an identical command to several drones, one Comprehension Test; IVIS Test first. */
+  /** Pre-programmed commands (Rigger 2 p.89; 6b.4): propose, the GM's TN, the programming card, ready, run, erase. */
+  static async #program(_e, el) {
+    const d = this.deck, net = netOf(d) ?? {}, act = el.dataset.act, id = el.dataset.id, p = net.programs?.[id];
+    const DV = foundry.applications.api.DialogV2;
+    if (act === "propose") {
+      const text = await DV.prompt({ window: { title: "Pre-program a command" }, content: `<p>One specific task, with its details: formation, direction, distance, speed (Rigger 2 p.89).
+        The GM sets its target number from the Skill Success Table; it can't be above the deck's rating (${d.system.rating}).</p><textarea name="t" rows="3" style="width:100%"></textarea>`,
+        ok: { label: "Propose", callback: (_e2, b) => b.form.elements.t.value }, rejectClose: false }).catch(() => null);
+      if (text) return rc("rcProgramPropose", { deckUuid: d.uuid, text }).catch(warn);
+      return;
+    }
+    if (act === "tn") {
+      const tn = await DV.prompt({ window: { title: "Command complexity" }, content: `<p>"${esc(p?.text ?? "")}"</p><select name="tn">${SKILL_SUCCESS_TABLE.filter(r => r.tn <= d.system.rating)
+        .map(r => `<option value="${r.tn}">${r.label} (${r.tn})</option>`).join("")}</select>`,
+        ok: { label: "Set", callback: (_e2, b) => Number(b.form.elements.tn.value) }, rejectClose: false }).catch(() => null);
+      if (tn) return rc("rcProgramTn", { deckUuid: d.uuid, id, tn }).catch(warn);
+      return;
+    }
+    if (act === "roll") {
+      const who = RCX.programmer(d, net);
+      if (!who) return warn("no one to program the deck");
+      const dice = RCX.programmingDice(who);
+      if (!dice) return warn(`${who.name} has no Computer skill (Non-Matrix Programming)`);
+      const res = await who.rollSuccessTest(dice, p.tn, { label: `Non-Matrix Programming: "${p.text}" (Rigger 2 p.89)`, tnContext: { kind: "skill", key: "computer", skillCategory: "active" },
+        flags: { sr2e: { rcProgram: { deckUuid: d.uuid, id, tn: p.tn } } } });
+      if (res?.testMessageId) return rc("rcProgramRoll", { deckUuid: d.uuid, id, messageId: res.testMessageId })
+        .then(r => ui.notifications.info(r.failed ? "No successes: the command isn't programmed." : `Programmed: ${Math.round(r.mp * 10) / 10} Mp, ready in ${Math.round(r.hours * 100) / 100} hours.`)).catch(warn);
+      return;
+    }
+    if (act === "ready") return rc("rcProgramReady", { deckUuid: d.uuid, id }).catch(warn);
+    if (act === "erase") return rc("rcProgramErase", { deckUuid: d.uuid, id }).catch(warn);
+    if (act === "run") {
+      const drones = Object.entries(net.affiliated ?? {}).filter(([k]) => k !== net.primary).map(([, a]) => fromUuidSync(a.uuid)).filter(Boolean);
+      if (!drones.length) return warn("no drones to command (the primary needs none)");
+      const pick = await DV.prompt({ window: { title: `Run "${p.text}"` }, content: `<p>Free Action: the deck directs these drones — no Comprehension Test (Rigger 2 p.89).</p>
+        ${drones.map(v => `<label style="display:block"><input type="checkbox" name="v" value="${v.uuid}" checked> ${esc(v.name)}</label>`).join("")}`,
+        ok: { label: "Run", callback: (_e2, b) => [...b.form.querySelectorAll('input[name="v"]:checked')].map(i => i.value) }, rejectClose: false }).catch(() => null);
+      if (pick?.length) return rc("rcProgramRun", { deckUuid: d.uuid, id, vehicleUuids: pick }).catch(warn);
+    }
+  }
   static async #groupCommand() {
     const net = netOf(this.deck), op = net?.operator ? fromUuidSync(net.operator) : null;
     if (!op) return warn("connect the deck first");

@@ -45,3 +45,21 @@ export function barrageSignature(signature, flux) {
   const next = sig <= 2 ? sig : Math.max(2, sig - cut);
   return { signature: next, excess: cut - (sig - next) };
 }
+
+/* ── Pre-programmed drone commands (p.89; 6b.4) ──────────────────────────────────────────────────────────────────── */
+
+/**
+ * A programmed command's size and programming time from the Non-Matrix Programming Test: (TN² × 100) ÷ successes Mp,
+ * TN ÷ successes hours. 0 successes = no program (null).
+ */
+export function preprogramCost(tn, successes) {
+  const t = Number(tn) || 0, s = Math.floor(Number(successes) || 0);
+  if (s <= 0) return null;
+  return { mp: (t * t * 100) / s, hours: t / s };
+}
+/** Why a command's complexity (its Skill Success Table TN) is refused: above the deck's rating, or under 2. Null = allowed. */
+export const preprogramTnRefusal = (tn, deckRating) => {
+  const t = Number(tn) || 0;
+  if (t < 2) return "a command's target number is at least 2 (Skill Success Table, SR2 p.68)";
+  return t > (Number(deckRating) || 0) ? `a command's complexity can't be above the deck's rating (${Number(deckRating) || 0}; Rigger 2 p.89)` : null;
+};

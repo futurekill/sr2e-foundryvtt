@@ -82,6 +82,20 @@
     {{/each}}
   </section>
   {{/if}}
+  {{#if programs}}
+  <section class="deck-programs">
+    <h4>Pre-programmed commands <small>{{programs.used}}/{{programs.storage}} Mp of Storage Memory (Rigger 2 p.89)</small></h4>
+    {{#each programs.list}}
+      <p>"{{text}}" — {{#if proposed}}<em>waiting for the GM's target number</em>{{/if}}{{#if set}}TN {{tn}}{{/if}}{{#if programming}}TN {{tn}}, {{successes}} success{{#unless (eq successes 1)}}es{{/unless}} · {{mp}} Mp · programming {{hours}} h{{/if}}{{#if ready}}<strong>ready</strong> · {{mp}} Mp{{/if}}
+        {{#if ../gm}}{{#if proposed}}<button type="button" data-action="program" data-act="tn" data-id="{{id}}">Set TN</button>{{/if}}{{#if set}}<button type="button" data-action="program" data-act="tn" data-id="{{id}}">Change TN</button>{{/if}}{{/if}}
+        {{#if set}}<button type="button" data-action="program" data-act="roll" data-id="{{id}}" title="Non-Matrix Programming Test vs the TN; 0 successes = no program">Program</button>{{/if}}
+        {{#if ../gm}}{{#if programming}}<button type="button" data-action="program" data-act="ready" data-id="{{id}}" title="GM: the programming time has passed">Ready</button>{{/if}}{{/if}}
+        {{#if ready}}{{#if ../connected}}<button type="button" data-action="program" data-act="run" data-id="{{id}}" title="Free Action: the drones act on it, no Comprehension Test">Run</button>{{/if}}{{/if}}
+        <button type="button" data-action="program" data-act="erase" data-id="{{id}}" title="Erase it and free its memory"><i class="fas fa-trash"></i></button></p>
+    {{/each}}
+    {{#if programs.storage}}<button type="button" data-action="program" data-act="propose"><i class="fas fa-code"></i> Pre-program a command</button>{{else}}<p><em>The deck needs Storage Memory to hold pre-programmed commands.</em></p>{{/if}}
+  </section>
+  {{/if}}
   {{#if connected}}{{#if access.length}}
   <section class="deck-ccss-access">
     <h4>Access a security system <small>(Rigger 2 p.79–80)</small></h4>

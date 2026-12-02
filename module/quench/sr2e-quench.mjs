@@ -20511,6 +20511,61 @@ function stubWorldSettings(keys) {
         });
       });
 
+      describe("Pre-programmed drone commands (Part 6b.4, R2 p.89)", function () {
+        it("propose, the GM's TN (≤ deck rating), the programming card reserves (TN² × 100) ÷ successes Mp, ready, run as a standing order with no Comprehension Test", async function () {
+          this.timeout(40000);
+          const RCN = await import("../rc-net.mjs");
+          const A = await Actor.create({ name: "Quench Prog Rigger", type: "character" }); made.push(A);
+          await A.createEmbeddedDocuments("Item", [{ name: "Computer", type: "skill", system: { rating: 2, category: "active", specialization: { name: "Non-Matrix Programming", rating: 3 } } }]);
+          const items = await A.createEmbeddedDocuments("Item", [{ name: "Quench Prog Deck", type: "gear", system: { rating: 4 }, flags: { sr2e: { rule: "rc-deck" } } },
+            { name: "Quench Storage", type: "gear", system: { rating: 300 }, flags: { sr2e: { rule: "storage-memory" } } }]);
+          const deck = items.find(i => i.flags.sr2e.rule === "rc-deck");
+          const drone = await mk("Quench Prog Drone", { vehicleType: "drone", pilot: 2 });
+          await call("rcSubscribe", { deckUuid: deck.uuid, vehicleUuid: drone.uuid, on: true });
+          await call("rcAffiliate", { deckUuid: deck.uuid, vehicleUuid: drone.uuid, on: true });
+          await call("rcConnect", { deckUuid: deck.uuid, operatorUuid: A.uuid });
+          let err = null; try { await call("rcProgramPropose", { deckUuid: deck.uuid, text: "Home" }); } catch (e) { err = e.message; }
+          assert.match(err ?? "", /optional rule/, "off: refused");
+          ON.add("r2Preprogrammed");
+          const orig = CONFIG.Dice.randomUniform;
+          const nmp = RCN.programmingDice(A);
+          const card = (id, tn, dice = nmp) => A.rollSuccessTest(dice, tn, { label: "Quench NMP", flags: { sr2e: { rcProgram: { deckUuid: deck.uuid, id, tn } } } }).then(r => r.testMessageId);
+          try {
+            assert.equal(RCN.storageMp(deck), 300);
+            assert.equal(nmp, A.items.getName("Computer").system.specialization.rating, "the Non-Matrix Programming specialization");
+            const { id } = await call("rcProgramPropose", { deckUuid: deck.uuid, text: "Home: return to the rigger's van at full speed" });
+            err = null; try { await call("rcProgramTn", { deckUuid: deck.uuid, id, tn: 5 }); } catch (e) { err = e.message; }
+            assert.match(err ?? "", /deck's rating/, "complexity above the deck's rating is refused");
+            await call("rcProgramTn", { deckUuid: deck.uuid, id, tn: 4 });
+            CONFIG.Dice.randomUniform = () => 0.2;   // every die a 5
+            err = null; try { await call("rcProgramRoll", { deckUuid: deck.uuid, id, messageId: await card(id, 3) }); } catch (e) { err = e.message; }
+            assert.match(err ?? "", /TN 4/, "a card below the TN is refused");
+            err = null; try { await call("rcProgramRoll", { deckUuid: deck.uuid, id, messageId: await card(id, 4, nmp + 1) }); } catch (e) { err = e.message; }
+            assert.match(err ?? "", /Programming Test/, "more dice than the skill is refused");
+            const r = await call("rcProgramRoll", { deckUuid: deck.uuid, id, messageId: await card(id, 4) });
+            assert.equal(r.successes, nmp);
+            assert.closeTo(r.mp, 1600 / nmp, 0.001, "(4² × 100) ÷ successes");
+            assert.closeTo(r.hours, 4 / nmp, 0.001);
+            // A second command doesn't fit in what's left.
+            const two = await call("rcProgramPropose", { deckUuid: deck.uuid, text: "Pearl Harbor" });
+            await call("rcProgramTn", { deckUuid: deck.uuid, id: two.id, tn: 4 });
+            err = null; try { await call("rcProgramRoll", { deckUuid: deck.uuid, id: two.id, messageId: await card(two.id, 4) }); } catch (e) { err = e.message; }
+            assert.match(err ?? "", /Mp free/, "the Storage Memory limits the programs");
+            CONFIG.Dice.randomUniform = () => 0.99;   // every die a 1
+            const z = await call("rcProgramRoll", { deckUuid: deck.uuid, id: two.id, messageId: await card(two.id, 4) });
+            assert.ok(z.failed, "0 successes: no program");
+            assert.notOk(RCN.netOf(deck).programs[two.id], "and nothing reserved");
+            err = null; try { await call("rcProgramRun", { deckUuid: deck.uuid, id, vehicleUuids: [drone.uuid] }); } catch (e) { err = e.message; }
+            assert.match(err ?? "", /isn't ready/, "not before the programming time has passed");
+            await call("rcProgramReady", { deckUuid: deck.uuid, id });
+            await call("rcProgramRun", { deckUuid: deck.uuid, id, vehicleUuids: [drone.uuid] });
+            const o = RCN.netOf(deck).standingOrders[RCN.vKey(drone.uuid)];
+            assert.equal(o.program, id);
+            assert.ok(o.obeyed, "no Comprehension Test: the drone acts on it");
+          } finally { CONFIG.Dice.randomUniform = orig; ON.delete("r2Preprogrammed"); }
+        });
+      });
+
       describe("The security rigger (Part 5d-1, R2 p.77–80)", function () {
         it("a CCSS: assuming the body is Karma Pool only; Control a Room within the limits returns the pools; hardwired against EW", async function () {
           this.timeout(30000);

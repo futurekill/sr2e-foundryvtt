@@ -10,7 +10,8 @@
  */
 import { gmOp, gmCall, followId } from "./vehicle-play.mjs";
 import { enqueueAttack, setPhaseOwner } from "./engagement.mjs";
-import { isRigger2 } from "./vehicle-mode.mjs";
+import { isRigger2, r2Option } from "./vehicle-mode.mjs";
+import { preprogramCost, preprogramTnRefusal } from "./rules/vehicle-advanced-rules.mjs";
 import { rcRuleOf, deckLimits, networkCapable, droneMode, poolBalance, ccssMode, ccssComponentRefusal } from "./rules/drone-rules.mjs";
 import { baseFlux, fluxRange } from "./rules/vehicle-sensor-rules.mjs";
 
@@ -648,7 +649,106 @@ export function registerRcNet() {
     net.primary = null; net.ccssComponent = c.id;
     return save(deck, net);
   }));
+
+  /* ── Pre-programmed drone commands (Rigger 2 p.89; 6b.4, optional) ─────────────────────────────────────────────
+   * `rcNet.programs.<id> = { text, tn, state: proposed|set|programming|ready, successes, mp, hours, messageId }`. The
+   * rigger proposes a command; the GM sets its target number (the rigger may ask for a simpler one first); the
+   * Non-Matrix Programming card reserves its memory on the deck's Storage Memory; the GM marks it ready once the hours
+   * have passed; a Free Action makes it the chosen drones' standing order with no Comprehension Test. */
+  const programsOn = () => { if (!r2Option("r2Preprogrammed")) throw new Error("pre-programmed commands are an optional rule (Rigger 2 p.89): turn it on in the system settings"); };
+  const programOf = (net, id) => { const p = net.programs?.[id]; if (!p) throw new Error("no such program"); return p; };
+  gmOp("rcProgramPropose", ({ deckUuid, text = "" }, user) => rcQueue(async () => {
+    programsOn();
+    const deck = load(deckUuid, user), net = freshNet(deck);
+    if (isCcss(deck)) throw new Error("a security system's commands aren't pre-programmed this way");
+    if (!storageMp(deck)) throw new Error("the deck needs Storage Memory (Rigger 2 p.89)");
+    const t = String(text).trim().slice(0, 200);
+    if (!t) throw new Error("say what the command does — one specific task (Rigger 2 p.89)");
+    const id = foundry.utils.randomID(16);
+    (net.programs ??= {})[id] = { text: t, tn: 0, state: "proposed", at: Date.now() };
+    await save(deck, net);
+    return { id };
+  }));
+  gmOp("rcProgramTn", ({ deckUuid, id, tn }, user) => rcQueue(async () => {
+    programsOn();
+    if (!user.isGM) throw new Error("the GM sets a command's target number (Rigger 2 p.89)");
+    const deck = fromUuidSync(deckUuid), net = freshNet(deck), p = programOf(net, id);
+    if (!["proposed", "set"].includes(p.state)) throw new Error("that command is already programmed");
+    const why = preprogramTnRefusal(tn, deck.system.rating);
+    if (why) throw new Error(why);
+    Object.assign(p, { tn: num(tn), state: "set" });
+    return save(deck, net);
+  }));
+  gmOp("rcProgramRoll", ({ deckUuid, id, messageId }, user) => rcQueue(async () => {
+    programsOn();
+    const deck = load(deckUuid, user), net = freshNet(deck), p = programOf(net, id);
+    if (p.state !== "set") throw new Error(p.state === "proposed" ? "the GM sets its target number first" : "that command is already programmed");
+    const roller = programmer(deck, net);
+    const msg = game.messages.get(messageId), test = msg?.flags?.sr2e?.test, bind = msg?.flags?.sr2e?.rcProgram;
+    if (!test || !roller || test.actorUuid !== roller.uuid || bind?.deckUuid !== deck.uuid || bind.id !== id || num(bind.tn) !== num(p.tn)
+      || num(test.baseTn) < num(p.tn) || ownDice(test) > programmingDice(roller) || tookMisc(test))
+      throw new Error(`that isn't ${roller?.name ?? "the rigger"}'s Non-Matrix Programming Test for this command at TN ${p.tn}`);
+    useCard(net, messageId);
+    const { testTotalSuccesses } = await import("./rules/sr2e-rules.mjs");
+    const successes = testTotalSuccesses(test), cost = preprogramCost(p.tn, successes);
+    if (!cost) { delete net.programs[id]; await save(deck, net); return { failed: true }; }   // 0 successes: no program
+    const used = Object.entries(net.programs).filter(([k, q]) => k !== id && ["programming", "ready"].includes(q.state)).reduce((n, [, q]) => n + num(q.mp), 0);
+    if (used + cost.mp > storageMp(deck)) throw new Error(`it needs ${cost.mp} Mp; the deck's Storage Memory has ${storageMp(deck) - used} Mp free (Rigger 2 p.89)`);
+    Object.assign(p, { state: "programming", successes, mp: cost.mp, hours: cost.hours, messageId });
+    await save(deck, net);
+    return { ...cost, successes };
+  }));
+  gmOp("rcProgramReady", ({ deckUuid, id }, user) => rcQueue(async () => {
+    programsOn();
+    if (!user.isGM) throw new Error("the GM says when the programming time has passed");
+    const deck = fromUuidSync(deckUuid), net = freshNet(deck), p = programOf(net, id);
+    if (p.state !== "programming") throw new Error("that command isn't being programmed");
+    p.state = "ready";
+    return save(deck, net);
+  }));
+  gmOp("rcProgramErase", ({ deckUuid, id }, user) => rcQueue(async () => {
+    const deck = load(deckUuid, user), net = freshNet(deck);
+    programOf(net, id);
+    delete net.programs[id];
+    return save(deck, net);
+  }));
+  // Activation: a Free Action; the deck directs the drones automatically — their standing order, no Comprehension Test.
+  gmOp("rcProgramRun", ({ deckUuid, id, vehicleUuids = [] }, user) => rcQueue(async () => {
+    programsOn();
+    const deck = load(deckUuid, user), net = freshNet(deck), p = programOf(net, id);
+    if (p.state !== "ready") throw new Error("that command isn't ready");
+    if (net.connection?.state !== "connected") throw new Error("connect the deck first");
+    if (net.carriers?.command === "lost") throw new Error("the command carrier is lost: the drones keep their last orders until you reconnect (Rigger 2 p.71–72)");
+    const vs = vehicleUuids.map(u => fromUuidSync(u));
+    if (!vs.length || vs.some(v => v?.type !== "vehicle")) throw new Error("choose the drones");
+    for (const v of vs) {
+      const k = vKey(v.uuid);
+      if (!net.affiliated[k]) throw new Error(`${v.name} isn't affiliated with this network`);
+      if (net.primary === k) throw new Error(`${v.name} is the primary: it takes no network commands (Rigger 2 p.65)`);
+      if (!(await reachable(deck, v))) throw new Error(`${v.name} is out of the deck's range (Rigger 2 p.64)`);
+    }
+    const keys = vs.map(v => vKey(v.uuid));
+    leaveGroups(net, keys);
+    for (const k of keys) net.standingOrders[k] = { text: p.text, successes: num(p.successes), obeyed: true, program: id, rev: num(net.rev) + 1 };
+    return save(deck, net);
+  }));
 }
 
 /** Client helpers. */
 export const rc = (op, args) => gmCall(op, args);
+
+/** The deck's Storage Memory in Mp (Rigger 2 p.89, p.99: the accessory's rating), every unit bound to this deck. */
+export function storageMp(deck) {
+  const owner = deckActor(deck), sole = soleDeckId(owner);
+  return (owner?.items ?? []).filter(i => rcRuleOf(i) === "storage-memory" && (i.flags?.sr2e?.deckId ?? sole) === deck.id).reduce((n, i) => n + num(i.system.rating), 0);
+}
+/** Who programs the deck before the run: the character carrying it, else the network's operator. */
+export function programmer(deck, net = netOf(deck)) {
+  const holder = deckActor(deck);
+  return holder?.type === "character" ? holder : (net?.operator ? fromUuidSync(net.operator) : null);
+}
+/** Non-Matrix Programming dice: the Computer skill's specialization, else the Computer skill itself. */
+export function programmingDice(actor) {
+  const sk = actor?.items?.find(i => i.type === "skill" && /^computer$/i.test(i.name));
+  return nmpDice(actor) || num(sk?.system?.rating);
+}
