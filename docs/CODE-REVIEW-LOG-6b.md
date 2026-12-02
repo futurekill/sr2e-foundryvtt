@@ -70,3 +70,20 @@ VERDICT: REVISE
 - #7: fixed at the root. The barrage is recorded on the jammer FIRST (`state: "applying"`, Flux and targets); networks are applied with receipts; then `state: "on"`. Any later request — retry, another client, after a reload — resumes an unfinished barrage (its own Flux and targets) instead of starting another; `barrageOf` ignores an applying record. A receipted target's pending dump is reopened on resume and a failure propagates (the barrage stays applying). The client-side pending map is gone.
 - #8: the per-controller turn reservation lives on the Combat (`flags.sr2e.hideTurns.<actor>.<round>-<turn>`), written in the round queue — no holder scan.
 Quench r2-advanced 41/41 (with a resume test); Vitest 1927.
+
+## Round 4 — Codex (gpt-6-sol, medium, delta only), 2026-12-02
+
+**#4 is fixed:** deleting a server actor now triggers validation of served CRDs. **#7’s pending-dump replay regression is fixed:** a dump failure now propagates and leaves the barrage in `applying`. **#8’s cross-launch limit is fixed**, but its new Combat reservation creates a stuck slot.
+
+- [module/apps/sensor-panel.mjs:123](/Users/jcandalino/Code/foundryvtt/shadowrun/sr2e-foundryvtt/module/apps/sensor-panel.mjs:123): If a barrage reaches `on` but the response times out, Jam after a reload sends a new ID. The server treats it as a new barrage and can add boxes again. **Fix:** persist and reuse the request ID until the client confirms its result, including after reload.
+
+- [module/ew.mjs:456](/Users/jcandalino/Code/foundryvtt/shadowrun/sr2e-foundryvtt/module/ew.mjs:456): Ending a partially applied barrage deletes its `applying` record. Starting it again uses a new ID and can add boxes again to targets already hit. **Fix:** finish or explicitly cancel the pending application before clearing its record.
+
+- [module/vehicle-missiles.mjs:227](/Users/jcandalino/Code/foundryvtt/shadowrun/sr2e-foundryvtt/module/vehicle-missiles.mjs:227): Voiding an unrolled Hide attempt leaves the Combat slot occupied, so the controller cannot try another missile that turn. A failed launch-record update can also leave a slot with no attempt to void. **Fix:** release the slot on void or admission failure.
+
+VERDICT: REVISE
+### Claude's response
+- Second barrage after a lost response: refused server-side while a barrage stands ("stop it first"), matching the panel, which shows only Stop then. A barrage after Stop is a new action, which the rules allow.
+- Ending an applying barrage is refused; resuming finishes it.
+- Hide slot: the attempt is written first, then the Combat slot (which records its attempt); Void releases the slot.
+Quench r2-advanced 41/41; Vitest 1927. Round 5 is the user checkpoint.

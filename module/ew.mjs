@@ -409,6 +409,8 @@ export function registerEw() {
     const std = fluxRange(f), range = A.barrageRange(typeof std === "object" ? null : std), boxes = A.barrageBoxes(f);
     const id = resume ? prev.id : typeof eventId === "string" && /^[A-Za-z0-9]{8,32}$/.test(eventId) ? eventId : foundry.utils.randomID(16), lines = [];
     if (!resume && prev?.id === id) return { id, boxes, range, repeated: true };
+    // One barrage at a time: a standing one is stopped first (code review 6b r4 #1; the panel shows only Stop meanwhile).
+    if (!resume && S.barrageOf(vehicle)) throw new Error("this vehicle is already barrage jamming: stop it first");
     // Every target checked before anything is written (a resumed barrage was checked when it began).
     const decks = resume ? (prev.targets ?? []).map(u => fromUuidSync(u)).filter(Boolean) : [...new Set(targetDeckUuids)].map(uuid => {
       const deck = fromUuidSync(uuid);
@@ -449,6 +451,8 @@ export function registerEw() {
   }));
   gmOp("barrageEnd", ({ vehicleUuid }, user) => RC.rcQueue(async () => {
     if (!r2Option("r2BarrageJamming")) throw new Error("barrage jamming is an optional rule (Rigger 2 p.90)");
+    if (fromUuidSync(vehicleUuid)?.getFlag("sr2e", "barrage")?.state === "applying")
+      throw new Error("that barrage is still being applied: use Barrage jamming… to finish it first");   // code review 6b r4 #2
     const vehicle = fromUuidSync(vehicleUuid);
     if (vehicle?.type !== "vehicle") throw new Error("not a vehicle");
     const rigger = await footprintOperator(vehicle);

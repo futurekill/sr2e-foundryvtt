@@ -210,6 +210,7 @@ export function registerMissiles() {
     const test = await (await import("./chase.mjs")).missileHideTest(combat, target, l0.sourceVehicleUuid || holderUuid);
     if (!user.isGM && !test.actor?.testUserPermission(user, "OWNER")) throw new Error("only the targeted vehicle's controller hides from the missile");
     return enqueueAttack(`round:${combat.id}`, () => hq(holderUuid, async () => {
+      let slotKey = null;
       if (combat.getFlag("sr2e", "roundTransition") || combat.round !== l0.round) throw new Error("the missile is striking: too late to break its lock (Rigger 2 p.88)");
       const l = launchesOf(holder)[launchId];
       if (l?.state !== "launched") throw new Error(`this missile is ${l?.state}`);
@@ -222,16 +223,17 @@ export function registerMissiles() {
         if (cur && ![test.actor.uuid, target.uuid].includes(cur)) throw new Error("hide from the missile on your own Initiative turn (a Complex Action, Rigger 2 p.88)");
         // One attempt per turn across EVERY launch: a reservation on the Combat itself, written here in its round queue
         // (code review 6b r3 #8).
-        const slot = `${combat.round}-${combat.turn}`, who = test.actor.uuid.replaceAll(".", "_");
-        if (combat.getFlag("sr2e", "hideTurns")?.[who]?.[slot]) throw new Error("one Hide Action per turn: wait for your next turn (Rigger 2 p.88)");
-        await combat.update({ [`flags.sr2e.hideTurns.${who}.${slot}`]: launchId });
+        slotKey = `${test.actor.uuid.replaceAll(".", "_")}.${combat.round}-${combat.turn}`;
+        if (foundry.utils.getProperty(combat.getFlag("sr2e", "hideTurns") ?? {}, slotKey)) throw new Error("one Hide Action per turn: wait for your next turn (Rigger 2 p.88)");
       }
       const n = Object.keys(breaks).length;
       // +2 per earlier attempt actually made (a voided reservation was never rolled).
       const made = Object.values(breaks).filter(x => x.state === "done").length;
       const b = { required: (Number(l.payload.guided?.intelligence) || 0) + 2 * made, state: "reserved", actorUuid: test.actor.uuid, dice: test.dice, tn: test.tn,
-        round: combat.round, turn: combat.turn, at: Date.now() };
+        round: combat.round, turn: combat.turn, slot: slotKey, at: Date.now() };
+      // The attempt first, then the turn's slot on the Combat (code review 6b r4 #3): a failed write leaves no orphan slot.
       await holder.update({ [`flags.sr2e.launches.${launchId}.breaks.${n}`]: b });
+      if (slotKey) await combat.update({ [`flags.sr2e.hideTurns.${slotKey}`]: `${holderUuid}|${launchId}|${n}` });
       await card(holder, `<strong>${esc(target.name)} tries to break the ${esc(l.payload.ammoName)}'s lock</strong> (attempt ${n + 1}): a Hide Test,
         ${b.dice} dice vs TN ${b.tn}, ${b.required} successes needed (Rigger 2 p.88). The missile strikes after it is rolled.
         <div class="sr2e-karma-actions"><button type="button" class="sr2e-resist-btn sr2e-missile-break-void" title="GM: nobody will roll this attempt — let the missile strike">✖ Void</button></div>`,
@@ -270,8 +272,15 @@ export function registerMissiles() {
     if (!user.isGM) throw new Error("GM only");
     const holder = fromUuidSync(holderUuid);
     return hq(holderUuid, async () => {
-      if (launchesOf(holder)[launchId]?.breaks?.[n]?.state !== "reserved") throw new Error("that attempt is already settled");
+      const b = launchesOf(holder)[launchId]?.breaks?.[n];
+      if (b?.state !== "reserved") throw new Error("that attempt is already settled");
       await holder.update({ [`flags.sr2e.launches.${launchId}.breaks.${n}.state`]: "void" });
+      // A voided attempt gives its turn back (code review 6b r4 #3).
+      const combat = game.combats.get(launchesOf(holder)[launchId]?.combatId);
+      if (b.slot && combat) {
+        const [who, slot] = b.slot.split(".");
+        await combat.update({ [`flags.sr2e.hideTurns.${who}.-=${slot}`]: null });
+      }
       return true;
     });
   });
