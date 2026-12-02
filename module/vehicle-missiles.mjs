@@ -251,9 +251,10 @@ export function registerMissiles() {
     if (!r2Option("r2BreakLock")) throw new Error("breaking a missile's lock is an optional rule (Rigger 2 p.88)");
     const holder = fromUuidSync(holderUuid), l = launchesOf(holder)[launchId], combat = game.combats.get(l?.combatId);
     if (!l || !combat) throw new Error("no such launch");
-    const res = await enqueueAttack(`round:${combat.id}`, async () => {
+    const res = await enqueueAttack(`round:${combat.id}`, () => enqueueAttack(`lockbreak:${launchId}`, async () => {
       const b = breaksOf(combat, launchId)[n];
       if (b?.state !== "reserved") throw new Error("that attempt is already settled");
+      if (launchesOf(holder)[launchId]?.state !== "launched") throw new Error("too late: the missile has struck");
       if (!user.isGM && !fromUuidSync(b.actorUuid)?.testUserPermission(user, "OWNER")) throw new Error("not your attempt");
       const msg = game.messages.get(messageId), test = msg?.flags?.sr2e?.test, bind = msg?.flags?.sr2e?.missileBreak;
       const base = (test?.dice ?? []).filter(d => d.sourceKey === "base").length;
@@ -268,7 +269,7 @@ export function registerMissiles() {
       await card(holder, `<strong>${esc(fromUuidSync(l.targetUuid)?.name)} hides from the ${esc(l.payload.ammoName)}</strong>: ${successes} success${successes === 1 ? "" : "es"}
         against ${b.required} needed — ${broken ? "<strong>the lock is broken: the missile misses</strong>" : "it doesn't shake the missile"} (Rigger 2 p.88).`);
       return { successes, required: b.required, broken };
-    });
+    }));
     // A broken lock settles the launch as a miss at once (code review 6b r1 #1). Phase 0 reads the Combat's record too, so
     // a failure here only delays it.
     if (res.broken) {
@@ -345,7 +346,9 @@ function recordLaunch(holder, a, payload, combat) {
       sourceVehicleUuid: a.sourceVehicleUuid ?? holder.uuid, targetUuid: a.targetUuid, targetTokenUuid: a.targetTokenUuid ?? "",
       mode: ["fireAndForget", "indirect"].includes(a.mode) ? a.mode : "continuous", lock: a.lock ?? null, payload, r2: a.r2 ?? null,
       guidance: a.guidance ?? null,
-      combatId: combat.id, round: a.round, state: "launched", by: a.by ?? "", at: Date.now() } });
+      combatId: combat.id, round: a.round, state: "launched", by: a.by ?? "", at: Date.now(),
+      // The extended-range decision is owed (6b.3; 6b-2 r2 #2): Phase 0 waits for it, recovery finishes it, never twice.
+      ...(r2Option("r2ExtendedMissiles") ? { extendCheck: "pending" } : {}) } });
   });
 }
 
@@ -384,7 +387,10 @@ export async function missileCloseStage(combat, r) {
         l = launchesOf(holder)[id];
       }
     }
-    if (!l || TERMINAL.has(l.state) || l.extended) continue;   // an extended-range missile strikes through the chase (6b.3)
+    // An extended-range missile strikes through the chase (6b.3); an owed decision is made first (resumePending above).
+    if (!l || TERMINAL.has(l.state) || l.extended) continue;
+    // Still owed after resumePending (it failed): the Turn waits for the decision rather than striking or skipping it.
+    if (l.extendCheck === "pending" && r2Option("r2ExtendedMissiles")) { waiting.push(id); continue; }
     waiting.push(id);
     const key = `${holder.uuid}:${id}`;
     if (!game.messages.some(m => m.getFlag("sr2e", "missilePhase0")?.key === key)) {
@@ -524,14 +530,24 @@ async function removeExtended(holder, launchId) {
  * resolved. The chase removes the missile when its action is done.
  */
 export async function strikeFromTest(holderUuid, launchId, messageId) {
-  const holder = fromUuidSync(holderUuid), l = launchesOf(holder)[launchId];
-  if (!l?.extended || TERMINAL.has(l.state) || l.state === "struck") return;
-  // The Hide came first only if it already broke the lock; an attempt still unrolled is too late (6b-2 r1 #1).
-  const combat = game.combats.get(l.combatId);
-  if (combat?.getFlag("sr2e", "lockBroken")?.[launchId]) return settleExtended(holderUuid, launchId, "lost", "its lock was broken first");
-  const pending = Object.entries(combat?.getFlag("sr2e", "lockBreaks")?.[launchId] ?? {}).filter(([, b]) => b.state === "reserved");
-  if (pending.length) await combat.update(Object.fromEntries(pending.map(([n]) => [`flags.sr2e.lockBreaks.${launchId}.${n}.state`, "void"])));
-  await hq(holderUuid, () => holder.update({ [`flags.sr2e.launches.${launchId}.state`]: "struck", [`flags.sr2e.launches.${launchId}.messageId`]: messageId }));
+  const holder = fromUuidSync(holderUuid), l0 = launchesOf(holder)[launchId];
+  if (!l0?.extended || TERMINAL.has(l0.state) || l0.state === "struck") return;
+  // The strike and every lock-break settlement share this launch's queue (6b-2 r2 #1; lock order round → lockbreak →
+  // holder — never the round queue here: a Ram can resolve inside the round change, which holds it): a lock the Hide
+  // already broke means no hit; an attempt still unrolled is void (the Ram was admitted only while none was reserved).
+  const combat = game.combats.get(l0.combatId);
+  const go = await enqueueAttack(`lockbreak:${launchId}`, () => hq(holderUuid, async () => {
+    const l = launchesOf(holder)[launchId];
+    if (!l || TERMINAL.has(l.state) || l.state === "struck") return "done";
+    if (combat?.getFlag("sr2e", "lockBroken")?.[launchId]) return "broken";
+    const pending = Object.entries(combat?.getFlag("sr2e", "lockBreaks")?.[launchId] ?? {}).filter(([, b]) => b.state === "reserved");
+    if (pending.length) await combat.update(Object.fromEntries(pending.map(([n]) => [`flags.sr2e.lockBreaks.${launchId}.${n}.state`, "void"])));
+    await holder.update({ [`flags.sr2e.launches.${launchId}.state`]: "struck", [`flags.sr2e.launches.${launchId}.messageId`]: messageId });
+    return "strike";
+  }));
+  if (go === "broken") return settleExtended(holderUuid, launchId, "lost", "its lock was broken first");
+  if (go !== "strike") return;
+  const l = launchesOf(holder)[launchId];
   const gunner = fromUuidSync(l.gunnerUuid);
   if (gunner && !damageCard(messageId)) await missileWeapon(gunner, l)._rollWeaponAttack({ ...attackOptions(l, launchId, 0), resumeTest: messageId });
   await hq(holderUuid, () => holder.update({ [`flags.sr2e.launches.${launchId}.state`]: "resolved" }));

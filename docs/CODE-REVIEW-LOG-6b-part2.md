@@ -38,3 +38,34 @@ All ten taken.
 9. Partial boxes are stored per drone (`boxesBy`), capped by each drone's free boxes when the operation lands; regeneration clears every drone's share.
 10. Commands use the drone's own degradation (`droneNetTestMod`): single commands, captured-drone commands, and a group's worst drone.
 Quench r2-advanced + vehicle-chase 64/64 (a missed-Ram test added); Vitest 1930.
+
+## Round 2 — Codex (gpt-6-sol, medium, fix-only), 2026-12-02
+
+| Finding | Status |
+|---|---|
+| 1. Reserved Hide before Ram | **Open** |
+| 2. Missed Ram remains in chase | Fixed |
+| 3. Stopped client bypasses extension | **Open** |
+| 4. Partial extension creation | **Open** |
+| 5. Target leaves chase | Fixed for completed extensions |
+| 6. Drone leaves range before settlement | Fixed |
+| 7. Defender exits partial contest | Fixed |
+| 8. Drone return loses affiliation | **Incomplete; introduces dual control** |
+| 9. Per-drone box cap | Fixed |
+| 10. Command degradation | Fixed |
+
+- [module/vehicle-missiles.mjs:532](/Users/jcandalino/Code/foundryvtt/shadowrun/sr2e-foundryvtt/module/vehicle-missiles.mjs:532): A target reserves Hide before the Ram, but the Ram voids that reservation and can apply damage; a Hide result arriving during the check can also break the lock before damage. **Fix:** serialize Ram resolution with lock-break settlement and wait for reserved attempts.
+
+- [module/vehicle-missiles.mjs:361](/Users/jcandalino/Code/foundryvtt/shadowrun/sr2e-foundryvtt/module/vehicle-missiles.mjs:361): If the client stops after recording a launch as `launched` but before `maybeExtend`, `resumePending` ignores it because no pending marker exists; Phase 0 then offers an immediate strike beyond 2 km. **Fix:** run extension admission for every recorded, nonterminal launch before Phase 0.
+
+- [module/extended-missiles.mjs:43](/Users/jcandalino/Code/foundryvtt/shadowrun/sr2e-foundryvtt/module/extended-missiles.mjs:43): If creation stops after the missile actor or chase entry is made but before `extended` is finalized, and the target then leaves, `missileGone` marks the launch lost while the pending record lacks the IDs needed to remove those objects. **Fix:** reconcile pending objects by launch ID and remove them when ending the flight.
+
+- [module/rc-net.mjs:332](/Users/jcandalino/Code/foundryvtt/shadowrun/sr2e-foundryvtt/module/rc-net.mjs:332): If the home save succeeds and the taker save fails, both networks remain affiliated with the drone until another sweep; both operators can issue commands. **Fix:** journal the two affiliation writes with receipts and make control reads honor the committed transfer state.
+
+VERDICT: REVISE
+### Claude's response
+- #1: a missile can't begin a Ram while a lock-break attempt is reserved (chase begin); the strike's check and its `struck` write share a per-launch queue `lockbreak:<launchId>` with the lock-break settlement (lock order round → lockbreak → holder). NOT the round queue: the round change holds it while the chase's closing stage can resolve a Ram — that would deadlock. A settlement after the strike is refused ("too late").
+- #2: every recorded launch carries `extendCheck: "pending"` while the option is on; maybeExtend decides it once (`done` or `no`); resumePending finishes owed decisions before Phase 0, and a decision still owed makes the Turn wait rather than strike or skip.
+- #3: removal finds the missile by the launch id (the actor's id) and its chase entry by that actor, so a pending extension's pieces are removed too.
+- #8: the network index lets a home entry marked `returned` beat the taker's stale `taken` entry, and the owner's command ops (order, group order, program run, jump) act only on drones the index assigns to their deck — no dual control in the window between the two saves.
+Quench r2-advanced + vehicle-chase + sensors 92/92; Vitest 1930.

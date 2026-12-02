@@ -60,7 +60,11 @@ export function rcIndex() {
     for (const k of Object.keys(net.affiliated ?? {})) {
       // At most one network per vehicle: the earlier `since` wins (an imported duplicate is reported by the GM pass).
       const prior = byVehicle.get(k);
-      if (!prior || sinceOrder(net.affiliated[k]) < sinceOrder(netOf(prior)?.affiliated?.[k])) byVehicle.set(k, i);
+      // A drone returned home from a partial interference (6b.7) belongs to its home even while the taker's stale
+      // `taken` entry is still being cleared (code review 6b-2 r2 #8); otherwise the earlier `since` wins.
+      const mine = net.affiliated[k], theirs = netOf(prior)?.affiliated?.[k];
+      const back = (x, other, otherDeck) => !!x?.returned && !!other?.taken && x.returned.from === otherDeck?.uuid;
+      if (!prior || back(mine, theirs, prior) || (!back(theirs, mine, i) && sinceOrder(mine) < sinceOrder(theirs))) byVehicle.set(k, i);
     }
     const op = viewNet(i)?.operator;   // a takeover being recovered: the journal's operator (5b.4)
     if (op) byOperator.set(op, [...(byOperator.get(op) ?? []), i]);
@@ -327,7 +331,7 @@ export async function rangeSweep(actor) {
       const home = fromUuidSync(a.taken.from ?? "");
       if (!home || !isRcDeck(home)) continue;
       const hNet = freshNet(home);
-      hNet.affiliated[vk] = { uuid: a.uuid, since: null, at: Date.now() };
+      hNet.affiliated[vk] = { uuid: a.uuid, since: null, at: Date.now(), returned: { from: deck.uuid, at: Date.now() } };
       if (!(hNet.subscribers ?? []).includes(a.uuid)) hNet.subscribers = [...(hNet.subscribers ?? []), a.uuid];
       await save(home, hNet);
     }
@@ -521,7 +525,7 @@ export function registerRcNet() {
     const net = freshNet(deck), k = vKey(v.uuid);
     if (net.connection?.state !== "connected" || !net.operator) throw new Error("connect the deck first");
     if (lostFor(net, k, "simsense")) throw new Error("the simsense carrier is lost: reconnect it first (Rigger 2 p.72)");
-    if (!net.affiliated[k]) throw new Error("affiliate the drone first");
+    if (!net.affiliated[k] || networkOf(v) !== deck) throw new Error("affiliate the drone first");
     if (!(await reachable(deck, v))) throw new Error(`${v.name} is out of the deck's range (Rigger 2 p.64)`);
     const op = fromUuidSync(net.operator);
     if (!rigEligible(op)) throw new Error(`${op?.name} must be jacked in with a vehicle control rig to jump in (Rigger 2 p.65)`);
@@ -537,7 +541,7 @@ export function registerRcNet() {
     const deck = load(deckUuid, user), v = fromUuidSync(vehicleUuid);
     if (v?.type !== "vehicle") throw new Error("not a vehicle");
     const net = freshNet(deck), k = vKey(v.uuid);
-    if (net.connection?.state !== "connected" || !net.affiliated[k]) throw new Error("the drone must be affiliated with a connected network");
+    if (net.connection?.state !== "connected" || !net.affiliated[k] || networkOf(v) !== deck) throw new Error("the drone must be affiliated with a connected network");
     if (lostFor(net, k, "command")) throw new Error(LOST_CMD(v.name));
     if (net.primary === k) throw new Error("you're jumped into it: the primary needs no command (Rigger 2 p.65)");
     if (!(await reachable(deck, v))) throw new Error(`${v.name} is out of the deck's range: it acts on its last order or holds (Rigger 2 p.64)`);
@@ -627,7 +631,7 @@ export function registerRcNet() {
     const keys = vs.map(v => vKey(v.uuid));
     const cut = vs.find(v => lostFor(net, vKey(v.uuid), "command"));
     if (cut) throw new Error(LOST_CMD(cut.name));
-    if (keys.some(k => !net.affiliated[k])) throw new Error("every drone must be affiliated with this network");
+    if (vs.some(v => !net.affiliated[vKey(v.uuid)] || networkOf(v) !== deck)) throw new Error("every drone must be affiliated with this network");
     if (keys.includes(net.primary)) throw new Error("the primary needs no command (Rigger 2 p.65)");
     if (keys.length > deckRating(deck)) throw new Error(`a group is at most ${deckRating(deck)} drones (the deck's rating)`);
     for (const v of vs) if (!(await reachable(deck, v))) throw new Error(`${v.name} is out of the deck's range (Rigger 2 p.64)`);
@@ -791,7 +795,7 @@ export function registerRcNet() {
     for (const v of vs) {
       const k = vKey(v.uuid);
       if (lostFor(net, k, "command")) throw new Error(LOST_CMD(v.name));
-      if (!net.affiliated[k]) throw new Error(`${v.name} isn't affiliated with this network`);
+      if (!net.affiliated[k] || networkOf(v) !== deck) throw new Error(`${v.name} isn't affiliated with this network`);
       if (net.primary === k) throw new Error(`${v.name} is the primary: it takes no network commands (Rigger 2 p.65)`);
       if (!(await reachable(deck, v))) throw new Error(`${v.name} is out of the deck's range (Rigger 2 p.64)`);
     }

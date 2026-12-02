@@ -307,6 +307,9 @@ async function begin({ combatId, round, eid, kind, actorUuid = null, target = nu
       if (e.missile) {
         // A missile rams its own target once the budget it has left this Turn covers the distance (R6-8), or at contact.
         if (pair[1].quarry !== target || pair[1].pursuer !== eid) throw new Error("a missile rams only its target");
+        // The target's Hide against its lock settles first (R2 p.88; 6b-2 r2 #1).
+        if (Object.values(combat.getFlag("sr2e", "lockBreaks")?.[e.missile.launchId] ?? {}).some(b => b.state === "reserved"))
+          throw new Error("the target is trying to break the missile's lock: its Hide Test comes first (Rigger 2 p.88)");
         const left = missileBudgetLeft(ch, round, eid);
         if (pair[1].distance > left) throw new Error(`still ${pair[1].distance} m away: it can cover ${left} m more this Turn (Rigger 2 p.89)`);
       } else {

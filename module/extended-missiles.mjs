@@ -38,10 +38,12 @@ export async function maybeExtend(holder, launchId, combat) {
   const { launchesOf } = await import("./vehicle-missiles.mjs");
   const l = launchesOf(holder)[launchId];
   if (!l || (l.extended && !l.extended.pending) || ["resolved", "lost", "cancelled"].includes(l.state)) return l?.extended?.pending ? null : l?.extended ?? null;
+  // Decided once: not extended → `extendCheck: "no"` (Phase 0 then strikes as usual).
+  const notExtended = async () => { if (l.extendCheck === "pending" && !l.extended) await holder.update({ [`flags.sr2e.launches.${launchId}.extendCheck`]: "no" }); return null; };
   const ch = chaseOf(combat), tEid = entryOf(ch, l.targetUuid);
   if (!tEid) {
     if (l.extended?.pending) await missileGone({ holderUuid: holder.uuid, launchId, why: "loses its target: it left the chase" });
-    return null;
+    return notExtended();
   }
   const S = await import("./vehicle-sensors.mjs");
   const source = fromUuidSync(l.sourceVehicleUuid), target = fromUuidSync(l.targetUuid);
@@ -51,7 +53,7 @@ export async function maybeExtend(holder, launchId, combat) {
     const p = Object.values(ch.pairs ?? {}).find(x => x && ((x.pursuer === sEid && x.quarry === tEid) || (x.quarry === sEid && x.pursuer === tEid)));
     d = p ? Number(p.distance) : null;
   }
-  if (!(d > EXTENDED_RANGE)) return null;
+  if (!(d > EXTENDED_RANGE)) return notExtended();
   const intelligence = Number(l.payload?.guided?.intelligence) || 0, speed = missileSpeedFor(target);
   // Recorded FIRST (code review 6b-2 r1 #4): Phase 0 skips a pending extension, and every step below is resumable.
   if (!l.extended) await holder.update({ [`flags.sr2e.launches.${launchId}.extended`]: { pending: true, distance: Math.round(d), speed } });
@@ -69,7 +71,7 @@ export async function maybeExtend(holder, launchId, combat) {
     await combat.createEmbeddedDocuments("Combatant", [{ actorId: actor.id, initiative: intelligence + r.total, hidden: false }]);
   }
   const extended = { actorUuid: actor.uuid, eid, pid, speed, distance: Math.round(d) };
-  await holder.update({ [`flags.sr2e.launches.${launchId}.extended`]: extended });
+  await holder.update({ [`flags.sr2e.launches.${launchId}.extended`]: extended, [`flags.sr2e.launches.${launchId}.extendCheck`]: "done" });
   await ChatMessage.create({ speaker: ChatMessage.getSpeaker({ actor: holder }), content: `<div class="sr2e-damage-result"><strong>🚀 ${esc(l.payload?.ammoName)}
     flies as an extended-range missile</strong> (Rigger 2 p.89): ${Math.round(d)} m to ${esc(target?.name)} at ${speed} m/turn
     (${speed === SPEEDS.air ? "anti-air" : "anti-surface"}), Handling 4, Intelligence ${intelligence}. It joins the chase to close and ram; it strikes
@@ -82,11 +84,13 @@ export async function removeMissile(launch, combat) {
   const ext = launch?.extended;
   if (!ext || !game.user.isGM) return;
   const { gmCall } = await import("./vehicle-play.mjs");
-  if (combat && chaseOf(combat)?.entries?.[ext.eid]) await gmCall("chaseRemoveEntry", { combatId: combat.id, eid: ext.eid }).catch(err => console.warn("SR2E | missile entry", err));
-  const id = fromUuidSync(ext.actorUuid)?.id ?? String(ext.actorUuid ?? "").split(".").pop();
+  // By the launch id (the actor's id), so a PENDING extension's pieces are found too (6b-2 r2 #3).
+  const id = launch.id ?? fromUuidSync(ext.actorUuid ?? "")?.id ?? String(ext.actorUuid ?? "").split(".").pop();
+  const eid = ext.eid ?? (game.actors.get(id) ? entryOf(chaseOf(combat), game.actors.get(id).uuid) : null);
+  if (combat && eid && chaseOf(combat)?.entries?.[eid]) await gmCall("chaseRemoveEntry", { combatId: combat.id, eid }).catch(err => console.warn("SR2E | missile entry", err));
   const cbs = combat?.combatants.filter(c => c.actorId === id).map(c => c.id) ?? [];
   if (cbs.length) await combat.deleteEmbeddedDocuments("Combatant", cbs).catch(() => null);   // a parallel removal may have won
-  if (game.actors.get(id) && !chaseOf(combat)?.entries?.[ext.eid]) await game.actors.get(id).delete().catch(() => null);
+  if (game.actors.get(id) && !(eid && chaseOf(combat)?.entries?.[eid])) await game.actors.get(id).delete().catch(() => null);
 }
 
 /**
@@ -123,6 +127,6 @@ export async function resumePending(combat) {
   if (!game.user.isGM || !r2Option("r2ExtendedMissiles")) return;
   for (const [id, x] of Object.entries(combat.getFlag("sr2e", "launchAdmit") ?? {}).flatMap(([, r]) => Object.entries(r ?? {}))) {
     const holder = fromUuidSync(x.holderUuid ?? ""), l = holder?.getFlag("sr2e", "launches")?.[id];
-    if (l?.extended?.pending) await maybeExtend(holder, id, combat).catch(err => console.error("SR2E | extended missile", err));
+    if (l?.extended?.pending || l?.extendCheck === "pending") await maybeExtend(holder, id, combat).catch(err => console.error("SR2E | extended missile", err));
   }
 }
