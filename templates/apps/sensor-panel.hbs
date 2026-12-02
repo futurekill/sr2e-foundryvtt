@@ -15,7 +15,8 @@
   {{#if barrage}}
   <p>{{#if barrage.on}}<strong>Barrage jamming</strong> with {{barrage.flux}} Flux — Signature {{barrage.signature}} (Rigger 2 p.90)
     <button type="button" data-action="barrageEnd" title="Stop barrage jamming: the Signature returns to normal">Stop</button>
-    {{else}}<button type="button" data-action="barrage" title="Rigger 2 p.90: jam every channel of the networks you choose, no Interception Test; your Signature drops while you jam">Barrage jamming…</button>{{/if}}</p>
+    {{else}}{{#if barrage.stuck}}<em>An unfinished barrage can't go on (its ECM is off):</em> <button type="button" data-action="barrageEnd" title="End it; the networks already hit keep their boxes">Stop</button>
+    {{else}}<button type="button" data-action="barrage" title="Rigger 2 p.90: jam every channel of the networks you choose, no Interception Test; your Signature drops while you jam">Barrage jamming…</button>{{/if}}{{/if}}</p>
   {{/if}}
 
   <h3>Transmitters (Flux and range, p.30–31)</h3>

@@ -6,7 +6,7 @@
  */
 import { gmCall } from "../vehicle-play.mjs";
 import { transmitters, txFlux, componentsOf, lockOn, ewTermOf, edRuleOn, promptSensorTest, toggleEw, boostContext,
-  hasSensors, BUILTIN, portsOf, footprintOf, barrageOf, barrageEcm, baseSignature } from "../vehicle-sensors.mjs";
+  hasSensors, BUILTIN, portsOf, footprintOf, barrageOf, barrageEcm, barrageResumable, baseSignature } from "../vehicle-sensors.mjs";
 import { r2Option } from "../vehicle-mode.mjs";
 import { boostProblems } from "../rules/vehicle-sensor-rules.mjs";
 
@@ -80,7 +80,10 @@ export class SensorPanel extends HandlebarsApplicationMixin(ApplicationV2) {
     }
     const storage = v.items.filter(i => /memory|computer|recorder|remote.control/i.test(i.name)).map(i => i.name);
     const fp = footprintOf(v), bOn = barrageOf(v), bEcm = r2Option("r2BarrageJamming") ? barrageEcm(v) : null;
-    const barrage = bOn ? { on: true, flux: bOn.flux, signature: baseSignature(v) } : bEcm ? { on: false } : null;
+    const bRec = r2Option("r2BarrageJamming") ? v.getFlag("sr2e", "barrage") : null;
+    // An unfinished barrage that can't resume (its ECM is off or changed) offers only Stop (code review 6b r6).
+    const stuck = bRec?.state === "applying" && !barrageResumable(v);
+    const barrage = bOn ? { on: true, flux: bOn.flux, signature: baseSignature(v) } : stuck ? { stuck: true } : bEcm ? { on: false } : null;
     return { barrage, footprint: fp ? { ...fp, flux: Math.round(fp.flux * 10) / 10, liveSum: Math.round(fp.liveSum * 10) / 10, reduced: fp.ops.length > 0 } : null,
       gm, owner, rows, hasSensors: hasSensors(v), components: comp ? comp.components.map(k => COMPONENT_LABEL[k] ?? k) : [],
       magnification: comp?.magnification ?? 0, rating: v.system.effective?.sensor ?? v.system.sensor ?? 0,

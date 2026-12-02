@@ -103,3 +103,19 @@ All three taken (each a stuck state after a failed write):
 - A failed Combat-slot write rolls the attempt back.
 - Voiding again retries a slot release left by a failed write.
 Quench r2-advanced 41/41; Vitest 1927.
+
+## Round 6 — Codex (gpt-6-sol, medium, delta only), 2026-12-02 (user: one more round)
+
+The three Round 5 findings are **not fully fixed**:
+
+- [module/ew.mjs:457](/Users/jcandalino/Code/foundryvtt/shadowrun/sr2e-foundryvtt/module/ew.mjs:457): If the ECM that began an `applying` barrage is switched off while another ECM remains on, `barrageEnd` still refuses to clear it. **Fix:** check whether the recorded ECM and generation can resume, rather than whether any ECM is active.
+- [module/apps/sensor-panel.mjs:83](/Users/jcandalino/Code/foundryvtt/shadowrun/sr2e-foundryvtt/module/apps/sensor-panel.mjs:83): If all ECM is off during an `applying` barrage, the new server-side cancellation is available, but the panel hides both barrage controls, leaving the user no way to invoke it. **Fix:** show Stop for an unfinished barrage that cannot resume.
+- [module/vehicle-missiles.mjs:238](/Users/jcandalino/Code/foundryvtt/shadowrun/sr2e-foundryvtt/module/vehicle-missiles.mjs:238): If the Combat slot write fails and the rollback write also fails, the `reserved` attempt remains without a card; if the slot write persisted before reporting failure, rollback instead leaves an orphan slot. **Fix:** reconcile the persisted attempt and slot on retry before admitting or rejecting another attempt.
+- [module/vehicle-missiles.mjs:280](/Users/jcandalino/Code/foundryvtt/shadowrun/sr2e-foundryvtt/module/vehicle-missiles.mjs:280): After a successful Void releases the slot, another Hide attempt can claim that turn; clicking the old Void button again deletes the new attempt’s slot. **Fix:** release only a slot whose value still identifies this attempt, and clear the voided attempt’s slot reference after release.
+
+VERDICT: REVISE
+### Claude's response
+Fixed at the root rather than patched again:
+- Lock-break attempts and the broken-lock record now live on the COMBAT (`flags.sr2e.lockBreaks.<launch>.<n>`, `flags.sr2e.lockBroken.<launch>`), written only in its round queue: the attempt and the one-per-turn check are one document, so no slot can disagree with an attempt (the separate `hideTurns` slot is gone). Phase 0 reads the Combat's record; the launch's `lost` state follows it and is retried by Phase 0 if that write fails.
+- Barrage: `barrageResumable` = the SAME recorded ECM, still on, same generation; resume requires it and Stop is refused only while it holds. The Sensors panel shows Stop for an unfinished barrage that can't resume.
+Quench r2-advanced 41/41 (stuck-barrage Stop test added); Vitest 1927.

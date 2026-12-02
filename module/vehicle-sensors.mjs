@@ -306,6 +306,11 @@ export function barrageOf(vehicle) {
   if (!b?.deviceId || b.state === "applying" || !activeOf(vehicle, "ecm").some(t => t.id === b.deviceId)) return null;
   return devGen(vehicle, b.deviceId) === b.deviceGen ? b : null;
 }
+/** An unfinished barrage that can still be finished: the SAME ECM suite, still on, same generation (code review 6b r6). */
+export function barrageResumable(vehicle) {
+  const b = vehicle?.getFlag?.("sr2e", "barrage");
+  return b?.state === "applying" && activeOf(vehicle, "ecm").some(t => t.id === b.deviceId) && devGen(vehicle, b.deviceId) === b.deviceGen;
+}
 /** The vehicle's best ECM suite that is switched on, for barrage jamming: id, rating, live Flux and range, generation. */
 export function barrageEcm(vehicle) {
   const t = best(activeOf(vehicle, "ecm"));

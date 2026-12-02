@@ -404,6 +404,7 @@ export function registerEw() {
     // network with a receipt each; any later request — a retry, another client, after a reload — RESUMES an unfinished
     // one instead of starting another (code review 6b r1 #7, r2 #7, r3 #7).
     const prev = vehicle.getFlag("sr2e", "barrage"), resume = prev?.state === "applying";
+    if (resume && !S.barrageResumable(vehicle)) throw new Error("that unfinished barrage's ECM is off or changed: Stop it first");
     const max = Math.floor(num(ecm.flux)), f = resume ? num(prev.flux) : Math.floor(num(flux));
     if (!resume && (f < 1 || f > max)) throw new Error(`use 1–${max} points of the ECM's Flux`);
     const std = fluxRange(f), range = A.barrageRange(typeof std === "object" ? null : std), boxes = A.barrageBoxes(f);
@@ -454,7 +455,7 @@ export function registerEw() {
     // An unfinished barrage is finished, not dropped (code review 6b r4 #2) — unless it can no longer resume (its ECM is
     // off or gone): then ending it is the only way out; the networks already hit keep their receipts (r5 #1).
     const V = fromUuidSync(vehicleUuid);
-    if (V?.getFlag("sr2e", "barrage")?.state === "applying" && (await import("./vehicle-sensors.mjs")).barrageEcm(V))
+    if ((await import("./vehicle-sensors.mjs")).barrageResumable(V))
       throw new Error("that barrage is still being applied: use Barrage jamming… to finish it first");
     const vehicle = fromUuidSync(vehicleUuid);
     if (vehicle?.type !== "vehicle") throw new Error("not a vehicle");

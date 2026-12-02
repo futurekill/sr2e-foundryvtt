@@ -20516,6 +20516,12 @@ function stubWorldSettings(keys) {
             await call("ewToggle", { vehicleUuid: J.uuid, deviceId: ecm.id, on: false });
             assert.isNull(S.barrageOf(J), "switching the ECM off ends the barrage");
             assert.equal(S.baseSignature(J), 4);
+            // An unfinished barrage whose ECM went off can't resume: Stop clears it.
+            await J.update({ "flags.sr2e.barrage.state": "applying" });
+            err = null; try { await call("barrageStart", { vehicleUuid: J.uuid, flux: 3, targetDeckUuids: [] }); } catch (e) { err = e.message; }
+            assert.match(err ?? "", /ECM/, "it can't resume");
+            await call("barrageEnd", { vehicleUuid: J.uuid });
+            assert.notOk(J.getFlag("sr2e", "barrage"), "Stop clears it");
           } finally { ON.delete("r2BarrageJamming"); }
         });
       });
