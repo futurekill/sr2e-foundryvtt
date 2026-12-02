@@ -374,6 +374,63 @@ export function registerEw() {
     return { ok: true };
   }));
 
+  /**
+   * Barrage jamming (6b.7, R2 p.90; optional): no Interception Test — ⌊Flux ÷ 3⌋ boxes on EVERY channel of each chosen
+   * network in range (standard ranges ÷ 20, R6-2), once, when made; then the jammer's Signature −1 per 2 Flux while
+   * its ECM stays on. The jammer chooses the opponents' networks; an unknown distance counts as in range (as interception).
+   */
+  gmOp("barrageStart", ({ vehicleUuid, flux, targetDeckUuids = [] }, user) => RC.rcQueue(async () => {
+    if (!r2Option("r2BarrageJamming")) throw new Error("barrage jamming is an optional rule (Rigger 2 p.90): turn it on in the system settings");
+    const S = await import("./vehicle-sensors.mjs"), A = await import("./rules/vehicle-advanced-rules.mjs");
+    const vehicle = fromUuidSync(vehicleUuid);
+    if (vehicle?.type !== "vehicle") throw new Error("not a vehicle");
+    const rigger = await footprintOperator(vehicle);
+    if (!user.isGM && !vehicle.testUserPermission(user, "OWNER") && !rigger?.testUserPermission(user, "OWNER")) throw new Error("not your vehicle");
+    const ecm = S.barrageEcm(vehicle);
+    if (!ecm) throw new Error("barrage jamming needs an ECM suite switched on (Rigger 2 p.32, 90)");
+    const max = Math.floor(num(ecm.flux)), f = Math.floor(num(flux));
+    if (f < 1 || f > max) throw new Error(`use 1–${max} points of the ECM's Flux`);
+    const std = fluxRange(f), range = A.barrageRange(typeof std === "object" ? null : std), boxes = A.barrageBoxes(f);
+    const id = foundry.utils.randomID(16), lines = [];
+    // Every target checked before anything is written.
+    const decks = [...new Set(targetDeckUuids)].map(uuid => {
+      const deck = fromUuidSync(uuid);
+      if (!deck || !RC.isRcDeck(deck) || RC.isCcss(deck)) throw new Error("choose remote control networks (a CCSS is hardwired, Rigger 2 p.79)");
+      if (RC.deckActor(deck) === vehicle) throw new Error("that's the jammer's own network");
+      const d = S.distanceBetween(vehicle, RC.deckActor(deck));
+      if (d != null && (range == null || d > range)) throw new Error(`${RC.deckActor(deck)?.name}'s network is beyond the barrage's ${range ?? 0} m (Rigger 2 p.90)`);
+      return deck;
+    });
+    for (const deck of decks) {
+      const net = RC.freshNet(deck);
+      if (net.connection?.state !== "connected") { lines.push(`${esc(deck.name)}: not transmitting`); continue; }
+      const parts = [];
+      let dumpOf = null;
+      for (const ch of EW.CHANNELS) {
+        const r = await jamChannel(deck, net, ch, id, { op: "jamming", attackerKey: vehicle.uuid, attackerRating: ecm.rating, barrage: true }, boxes);
+        dumpOf ??= r.dumpOf;
+        parts.push(`${ch} ${r.line}`);
+      }
+      await RC.save(deck, net);
+      await openDump(dumpOf);
+      lines.push(`${esc(RC.deckActor(deck)?.name ?? deck.name)}: ${parts.join(", ")}`);
+    }
+    await vehicle.update({ "flags.sr2e.barrage": { id, deviceId: ecm.id, deviceGen: ecm.gen, flux: f, at: Date.now() } });
+    const sig = vehicle.system.effectiveSignature ?? vehicle.system.signature ?? 0;
+    await card(`<strong>${esc(vehicle.name)}: barrage jamming</strong> (Rigger 2 p.90) with ${f} Flux of its ${esc(ecm.name)} — range ${range ?? "?"} m;
+      all radio and radio-telephone traffic in range is jammed. ${lines.length ? `${lines.join("; ")}.` : "No networks chosen."}
+      Its Signature is ${A.barrageSignature(sig, f).signature} while it keeps jamming.`, rigger ?? vehicle);
+    return { id, boxes, range };
+  }));
+  gmOp("barrageEnd", ({ vehicleUuid }, user) => RC.rcQueue(async () => {
+    const vehicle = fromUuidSync(vehicleUuid);
+    if (vehicle?.type !== "vehicle") throw new Error("not a vehicle");
+    const rigger = await footprintOperator(vehicle);
+    if (!user.isGM && !vehicle.testUserPermission(user, "OWNER") && !rigger?.testUserPermission(user, "OWNER")) throw new Error("not your vehicle");
+    await vehicle.update({ "flags.sr2e.-=barrage": null });
+    return { ok: true };
+  }));
+
   // 5d: an access step (p.80) — the intruder's card vs the system's Technical Rating, the Vigilance count to pass.
   gmOp("ccssAccess", ({ intruderDeckUuid, ccssUuid, step, messageId }, user) => RC.rcQueue(async () => {
     const { deck: intruder, op, decker } = loadIntruder(intruderDeckUuid, user), ccss = fromUuidSync(ccssUuid);
@@ -777,6 +834,38 @@ function ownDeck(deckUuid, user) {
 }
 
 /**
+ * Put `hits` boxes on one of the target network's channels (p.70–72), capped at 10. Only THIS change taking the channel
+ * from below 10 to 10 fills it (c5b1 r1 #1): the carrier is lost, and a lost simsense carrier dumps the jumped-in
+ * rigger (pending until the caller saves). Mutates `net`; the caller saves it.
+ */
+async function jamChannel(target, net, ch, key, entry, hits) {
+  const m = (net.monitors ??= {})[ch] ??= { entries: {} };
+  const before = EW.channelBoxes(m);
+  const boxes = EW.appliedBoxes(m, hits);
+  if (boxes > 0) m.entries[key] = { ...entry, boxes, at: Date.now() };
+  const full = boxes > 0 && before < EW.SIGNAL_BOXES && EW.channelBoxes(m) >= EW.SIGNAL_BOXES;
+  let dumpOf = null;
+  if (full) {
+    (net.carriers ??= {})[ch] = "lost";
+    const operator = fromUuidSync(net.operator ?? "");
+    if (ch === "simsense" && net.primary && operator) {
+      const { pendDump } = await import("./rig-dump.mjs");
+      dumpOf = { operator, eid: await pendDump(operator, { cause: "simsense-lost", deck: target }) };
+      net.primary = null;
+    }
+  }
+  const line = `${boxes ? `${boxes} box${boxes === 1 ? "" : "es"} (${EW.channelBoxes(m)}/10)` : "no effect"}${full ? `; the ${ch} carrier is LOST${dumpOf ? " and the jumped-in rigger is dumped" : ""}` : ""}`;
+  return { boxes, full, dumpOf, line };
+}
+/** Open a pending rig dump (after the network is saved). */
+async function openDump(dumpOf) {
+  if (!dumpOf) return;
+  const { reconcileDumps } = await import("./rig-dump.mjs");
+  await dumpOf.operator.update({ [`flags.sr2e.rigDumps.${dumpOf.eid}.state`]: "open" });
+  await reconcileDumps(dumpOf.operator);
+}
+
+/**
  * Settle a MIJI exchange once both sides have rolled (in `rc-control`): void if the frequencies changed since it opened;
  * else the intruder's net successes go on the channel (capped); an intrusion leaves a bogus object; a full channel loses
  * its carrier, and a full simsense channel while jumped into a drone dumps the operator (p.72; 5a.6).
@@ -789,40 +878,21 @@ async function settleMiji(target, net, aid) {
   const chs = x.channels?.length ? x.channels : [x.channel], netHits = EW.mijiNet(x.intruder.successes, x.defender.successes), lines = [];
   let dumpOf = null, anyBoxes = 0, anyFull = false;
   for (const [i, ch] of chs.entries()) {
-    const m = (net.monitors ??= {})[ch] ??= { entries: {} };
-    const before = EW.channelBoxes(m);
-    const boxes = EW.appliedBoxes(m, netHits);
-    if (boxes > 0) m.entries[aid] = { op: x.op, attackerKey: x.intruderDeck, attackerRating: x.attackerRating, boxes, at: Date.now() };
-    if (boxes > 0 && x.op === "intrusion") (net.bogus ??= {})[i ? `${aid}-${ch}` : aid] = { channel: ch, net: boxes, cancelled: 0,
+    const r = await jamChannel(target, net, ch, aid, { op: x.op, attackerKey: x.intruderDeck, attackerRating: x.attackerRating }, netHits);
+    if (r.boxes > 0 && x.op === "intrusion") (net.bogus ??= {})[i ? `${aid}-${ch}` : aid] = { channel: ch, net: r.boxes, cancelled: 0,
       attackerKey: x.intruderDeck, protocolEmulation: x.protocolEmulation, at: Date.now() };
-    // Only THIS exchange taking the channel from below 10 to 10 fills it (c5b1 r1 #1): a zero-box result on an already
-    // full channel takes nothing from the intruder who filled it.
-    const full = boxes > 0 && before < EW.SIGNAL_BOXES && EW.channelBoxes(m) >= EW.SIGNAL_BOXES;
-    let dumped = false;
-    if (full) {
-      (net.carriers ??= {})[ch] = "lost";
-      // Meaconing or intrusion that fills the channel hands its operations to the intruder (p.70; 5b.0). Jamming's own
-      // 10-box effects stand instead (specific over general).
-      if (x.op === "meaconing" || x.op === "intrusion")
-        (net.channelAuthority ??= {})[ch] = { deckUuid: x.intruderDeck, operator: x.intruderOp, eventId: aid, freqGen: freqGen(net),
-          connGen: num(x.stamp?.iconn), at: Date.now() };
-      const operator = fromUuidSync(net.operator ?? "");
-      if (ch === "simsense" && net.primary && operator) {
-        const { pendDump } = await import("./rig-dump.mjs");
-        dumpOf = { operator, eid: await pendDump(operator, { cause: "simsense-lost", deck: target }) };
-        net.primary = null; dumped = true;
-      }
-    }
-    anyBoxes = Math.max(anyBoxes, boxes); anyFull ||= full;
-    lines.push(`${chs.length > 1 ? `${ch}: ` : ""}${boxes ? `${boxes} box${boxes === 1 ? "" : "es"} (${EW.channelBoxes(m)}/10)` : "no effect"}${full ? `; the ${ch} carrier is LOST${dumped ? " and the jumped-in rigger is dumped" : ""}` : ""}`);
+    // Meaconing or intrusion that fills the channel hands its operations to the intruder (p.70; 5b.0). Jamming's own
+    // 10-box effects stand instead (specific over general).
+    if (r.full && (x.op === "meaconing" || x.op === "intrusion"))
+      (net.channelAuthority ??= {})[ch] = { deckUuid: x.intruderDeck, operator: x.intruderOp, eventId: aid, freqGen: freqGen(net),
+        connGen: num(x.stamp?.iconn), at: Date.now() };
+    dumpOf ??= r.dumpOf;
+    anyBoxes = Math.max(anyBoxes, r.boxes); anyFull ||= r.full;
+    lines.push(`${chs.length > 1 ? `${ch}: ` : ""}${r.line}`);
   }
   x.state = "done"; x.boxes = anyBoxes;
   await RC.save(target, net);
-  if (dumpOf) {
-    const { reconcileDumps } = await import("./rig-dump.mjs");
-    await dumpOf.operator.update({ [`flags.sr2e.rigDumps.${dumpOf.eid}.state`]: "open" });
-    await reconcileDumps(dumpOf.operator);
-  }
+  await openDump(dumpOf);
   await card(`${esc(x.op[0].toUpperCase() + x.op.slice(1))} on ${esc(target.name)}'s ${chs.join(" + ")} channel${chs.length > 1 ? "s" : ""}: ${x.intruder.successes} vs ${x.defender.successes} — ${lines.join(" · ")}.`,
     fromUuidSync(net.operator ?? ""));
   return { boxes: anyBoxes, full: anyFull };

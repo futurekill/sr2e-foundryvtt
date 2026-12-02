@@ -12,6 +12,11 @@
     <button type="button" data-action="footprint" title="Complex Action: Electronic Warfare Test vs Footprint + 4, +2 per later attempt; each success −1 Flux, all 1s doubles it (p.87)">Reduce Footprint</button>
     {{#if gm}}{{#if footprint.reduced}}<button type="button" data-action="footprintClear" title="GM: the reductions end (they last until you clear them)">Clear reduction</button>{{/if}}{{/if}}</p>
   {{/if}}
+  {{#if barrage}}
+  <p>{{#if barrage.on}}<strong>Barrage jamming</strong> with {{barrage.flux}} Flux — Signature {{barrage.signature}} (Rigger 2 p.90)
+    <button type="button" data-action="barrageEnd" title="Stop barrage jamming: the Signature returns to normal">Stop</button>
+    {{else}}<button type="button" data-action="barrage" title="Rigger 2 p.90: jam every channel of the networks you choose, no Interception Test; your Signature drops while you jam">Barrage jamming…</button>{{/if}}</p>
+  {{/if}}
 
   <h3>Transmitters (Flux and range, p.30–31)</h3>
   {{#each rows}}

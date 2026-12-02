@@ -6,7 +6,8 @@
  */
 import { gmCall } from "../vehicle-play.mjs";
 import { transmitters, txFlux, componentsOf, lockOn, ewTermOf, edRuleOn, promptSensorTest, toggleEw, boostContext,
-  hasSensors, BUILTIN, portsOf, footprintOf } from "../vehicle-sensors.mjs";
+  hasSensors, BUILTIN, portsOf, footprintOf, barrageOf, barrageEcm, baseSignature } from "../vehicle-sensors.mjs";
+import { r2Option } from "../vehicle-mode.mjs";
 import { boostProblems } from "../rules/vehicle-sensor-rules.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
@@ -26,7 +27,7 @@ export class SensorPanel extends HandlebarsApplicationMixin(ApplicationV2) {
     position: { width: 620, height: 640 },
     actions: { test: SensorPanel.#test, toggle: SensorPanel.#toggle, condition: SensorPanel.#condition, boosts: SensorPanel.#boosts,
       clear: SensorPanel.#clear, upgrade: SensorPanel.#upgrade, port: SensorPanel.#port, indirect: SensorPanel.#indirect,
-      footprint: SensorPanel.#footprint, footprintClear: SensorPanel.#footprintClear }
+      footprint: SensorPanel.#footprint, footprintClear: SensorPanel.#footprintClear, barrage: SensorPanel.#barrage, barrageEnd: SensorPanel.#barrageEnd }
   };
   static PARTS = { body: { template: "systems/sr2e/templates/apps/sensor-panel.hbs", scrollable: [".sensor-body"] } };
 
@@ -78,8 +79,9 @@ export class SensorPanel extends HandlebarsApplicationMixin(ApplicationV2) {
       if (target) { const ew = ewTermOf(v, target); if (ew.total) affecting.push({ name: target.name, ecm: ew.ecm, ed: gm ? ew.ed : null }); }
     }
     const storage = v.items.filter(i => /memory|computer|recorder|remote.control/i.test(i.name)).map(i => i.name);
-    const fp = footprintOf(v);
-    return { footprint: fp ? { ...fp, flux: Math.round(fp.flux * 10) / 10, liveSum: Math.round(fp.liveSum * 10) / 10, reduced: fp.ops.length > 0 } : null,
+    const fp = footprintOf(v), bOn = barrageOf(v), bEcm = r2Option("r2BarrageJamming") ? barrageEcm(v) : null;
+    const barrage = bOn ? { on: true, flux: bOn.flux, signature: baseSignature(v) } : bEcm ? { on: false } : null;
+    return { barrage, footprint: fp ? { ...fp, flux: Math.round(fp.flux * 10) / 10, liveSum: Math.round(fp.liveSum * 10) / 10, reduced: fp.ops.length > 0 } : null,
       gm, owner, rows, hasSensors: hasSensors(v), components: comp ? comp.components.map(k => COMPONENT_LABEL[k] ?? k) : [],
       magnification: comp?.magnification ?? 0, rating: v.system.effective?.sensor ?? v.system.sensor ?? 0,
       footage: { possible: (v.system.effective?.sensor ?? 0) >= 1, storage, enlarge: (v.system.effective?.sensor ?? 0) * 20 },
@@ -100,6 +102,25 @@ export class SensorPanel extends HandlebarsApplicationMixin(ApplicationV2) {
       extra: { vehicle: v.uuid, attempt: fp.attempts, liveSum: fp.liveSum } });
     if (id) return gmCall("footprintReduce", { vehicleUuid: v.uuid, messageId: id }).catch(warn);
   }
+  /** Barrage jamming (R2 p.90; 6b.7): how much of the ECM's Flux, and which opponents' networks (in range). */
+  static async #barrage() {
+    const v = this.vehicle, ecm = barrageEcm(v);
+    if (!ecm) return warn("switch an ECM suite on first (Rigger 2 p.32)");
+    const RC = await import("../rc-net.mjs");
+    const decks = new Map();
+    for (const a of [...game.actors, ...(canvas?.scene?.tokens ?? []).map(t => t.actor).filter(Boolean)])
+      for (const d of a.items) if (RC.isRcDeck(d) && !RC.isCcss(d) && a !== v && RC.netOf(d)?.connection?.state === "connected") decks.set(d.uuid, d);
+    const max = Math.floor(ecm.flux), esc = foundry.utils.escapeHTML;
+    const pick = await foundry.applications.api.DialogV2.prompt({ window: { title: `Barrage jamming — ${v.name}` },
+      content: `<p>No Interception Test (Rigger 2 p.90): every 3 Flux puts 1 box on every channel of each network you choose; every 2 Flux
+        lowers ${esc(v.name)}'s Signature by 1 (not below 2) while you keep jamming. Range: the standard range ÷ 20.</p>
+        <div class="form-group"><label>Flux used (max ${max})</label><input type="number" name="flux" value="${max}" min="1" max="${max}" style="width:60px"></div>
+        ${[...decks.values()].map(d => `<label style="display:block"><input type="checkbox" name="d" value="${d.uuid}"> ${esc(RC.deckActor(d)?.name ?? "")}: ${esc(d.name)}</label>`).join("") || "<p>No other network is transmitting.</p>"}`,
+      ok: { label: "Jam", callback: (_e, b) => ({ flux: Number(b.form.elements.flux.value) || 0,
+        targetDeckUuids: [...b.form.querySelectorAll('input[name="d"]:checked')].map(i => i.value) }) }, rejectClose: false }).catch(() => null);
+    if (pick) return gmCall("barrageStart", { vehicleUuid: v.uuid, ...pick }).catch(warn);
+  }
+  static #barrageEnd() { return gmCall("barrageEnd", { vehicleUuid: this.vehicle.uuid }).catch(warn); }
   static #footprintClear() { return gmCall("footprintClear", { vehicleUuid: this.vehicle.uuid }).catch(warn); }
   static async #indirect() { return (await import("../vehicle-indirect.mjs")).promptIndirectFire(this.vehicle); }
   static #toggle(_e, el) { return toggleEw(this.vehicle, el.dataset.device, el.dataset.on === "1"); }

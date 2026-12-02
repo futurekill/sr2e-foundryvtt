@@ -19,6 +19,7 @@ export const R2_OPTIONS = {
   r2Footprint: { name: "Rigger 2: Footprint", hint: "Optional rule (Rigger 2 p.87–88): a vehicle's transmitters (radios, RC decks, sensors, ECM) make it easier to target: total Flux ÷ 10 comes off the TN of tests against its Signature; a rigger can reduce it with Electronic Warfare Tests." },
   r2HotMike: { name: "Rigger 2: hot mike jamming", hint: "Optional rule (Rigger 2 p.90): a deck with no ECM suite can jam a remote control network with the deck itself, at +2 to the MIJI Test's target number." },
   r2MultiChannelMiji: { name: "Rigger 2: MIJI on multiple channels", hint: "Optional rule (Rigger 2 p.90): an intruder who has intercepted two or three channels can MIJI them all with one test (one MIJI type), at +3 target number per extra channel." },
+  r2BarrageJamming: { name: "Rigger 2: barrage jamming", hint: "Optional rule (Rigger 2 p.90): an ECM suite jams every channel of the chosen remote control networks in range at once (1 box per 3 Flux, no Interception Test); the jammer's Signature drops 1 per 2 Flux (not below 2) while it jams." },
   r2QualityFactors: { name: "Rigger 2: Quality Factors", hint: "Optional rule (Rigger 2 p.84–85): vehicle Quality Factors in design, with their Maintenance, Stress, Build/Repair and collision effects and a prototype's hidden Stress." }
 };
 /** The vehicle's Quality Factor effects (6a.3) while the option is on; neutral otherwise (saved designs stay valid). */

@@ -1,6 +1,6 @@
 // Rigger 2 advanced options, Part 6b (R2 p.87–90 rendered 2026-11-27; docs/PLAN-vehicles-phase2.md 6b).
 import { describe, it, expect } from "vitest";
-import { footprintFlux, footprintRating, footprintReduceTn, footprintOp } from "../module/rules/vehicle-advanced-rules.mjs";
+import { footprintFlux, footprintRating, footprintReduceTn, footprintOp, barrageBoxes, barrageRange, barrageSignature } from "../module/rules/vehicle-advanced-rules.mjs";
 
 describe("Footprint (R2 p.87–88)", () => {
   it("Josie: an RC deck (Flux 8) and a radio (Flux 6): (8 + 6) ÷ 10 = 1.4 → Footprint 1", () => {
@@ -21,5 +21,18 @@ describe("Footprint (R2 p.87–88)", () => {
     expect(footprintFlux(14, [{ kind: "cut", n: 3 }, { kind: "double" }])).toBe(22);
     expect(footprintFlux(20, [{ kind: "cut", n: 3 }])).toBe(17, "a radio switched on: the earned cut persists on the new sum");
     expect(footprintFlux(2, [{ kind: "cut", n: 5 }])).toBe(0);
+  });
+});
+
+describe("Barrage jamming (R2 p.90)", () => {
+  it("1 box per 3 Flux; range = standard ÷ 20 (R6-2: Flux 10 → 30 km → 1,500 m = 500 + 10 × 100)", () => {
+    expect([barrageBoxes(2), barrageBoxes(3), barrageBoxes(8), barrageBoxes(9)]).toEqual([0, 1, 2, 3]);
+    expect(barrageRange(30000)).toBe(1500);
+    expect(barrageRange(null)).toBeNull();
+  });
+  it("Signature −1 per 2 Flux, floor 2; the floored part offsets Signature-raising modifiers", () => {
+    expect(barrageSignature(6, 5)).toEqual({ signature: 4, excess: 0 });
+    expect(barrageSignature(4, 9)).toEqual({ signature: 2, excess: 2 });
+    expect(barrageSignature(1, 4)).toEqual({ signature: 1, excess: 2 });
   });
 });

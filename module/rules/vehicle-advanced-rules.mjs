@@ -23,3 +23,25 @@ export function footprintOp({ successes = 0, allOnes = false } = {}) {
   if (allOnes) return { kind: "double" };
   return successes > 0 ? { kind: "cut", n: successes } : null;
 }
+
+/* ── Barrage jamming (p.90; 6b.7) ────────────────────────────────────────────────────────────────────────────────── */
+
+/** 1 box on every channel of each opponent network per 3 points of Flux used. */
+export const barrageBoxes = (flux) => Math.floor(Math.max(0, Number(flux) || 0) / 3);
+
+/**
+ * Its range: every standard range ÷ 20 (ruling R6-2: 500 m + Flux × 100 at Flux 10+; the restated "× 200" is a
+ * misprint). `standardRange` = fluxRange's value for that Flux (a number, metres).
+ */
+export const barrageRange = (standardRange) => Number.isFinite(standardRange) ? standardRange / 20 : null;
+
+/**
+ * The jammer's Signature while barrage jamming: −1 per 2 Flux used, never below 2 (a Signature already under 2 is
+ * not reduced); the reduction the floor stops (`excess`) offsets modifiers that raise the Signature or a
+ * Signature-based target number.
+ */
+export function barrageSignature(signature, flux) {
+  const sig = Number(signature) || 0, cut = Math.floor(Math.max(0, Number(flux) || 0) / 2);
+  const next = sig <= 2 ? sig : Math.max(2, sig - cut);
+  return { signature: next, excess: cut - (sig - next) };
+}

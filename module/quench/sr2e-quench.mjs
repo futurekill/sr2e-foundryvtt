@@ -20481,6 +20481,34 @@ function stubWorldSettings(keys) {
             assert.isNull(err, "a repeated channel counts once");
           } finally { CONFIG.Dice.randomUniform = orig; ON.delete("r2HotMike"); ON.delete("r2MultiChannelMiji"); }
         });
+        it("barrage jamming: no interception, ⌊Flux ÷ 3⌋ boxes on every channel of the chosen networks, Signature −1 per 2 Flux to a floor of 2 while the ECM stays on", async function () {
+          this.timeout(40000);
+          const RCN = await import("../rc-net.mjs"), EWX = await import("../ew.mjs"), S = await import("../vehicle-sensors.mjs");
+          const A = await Actor.create({ name: "Quench Barrage Target", type: "character" }); made.push(A);
+          const [dA] = await A.createEmbeddedDocuments("Item", [{ name: "Quench Barrage Deck", type: "gear", system: { rating: 2 }, flags: { sr2e: { rule: "rc-deck" } } }]);
+          await call("rcConnect", { deckUuid: dA.uuid, operatorUuid: A.uuid });
+          const J = await mk("Quench Barrage Jammer", { signature: 4 });
+          const [ecm] = await J.createEmbeddedDocuments("Item", [{ name: "Quench Barrage ECM", type: "vehicle_mod", system: { modKey: "ecm", rating: 6 } }]);
+          await call("ewToggle", { vehicleUuid: J.uuid, deviceId: ecm.id, on: true });
+          let err = null; try { await call("barrageStart", { vehicleUuid: J.uuid, flux: 9, targetDeckUuids: [dA.uuid] }); } catch (e) { err = e.message; }
+          assert.match(err ?? "", /optional rule/, "off: refused");
+          ON.add("r2BarrageJamming");
+          try {
+            const max = Math.floor(S.barrageEcm(J).flux);
+            assert.equal(max, 9, "ECM 6: Flux 9");
+            err = null; try { await call("barrageStart", { vehicleUuid: J.uuid, flux: max + 1, targetDeckUuids: [dA.uuid] }); } catch (e) { err = e.message; }
+            assert.match(err ?? "", /Flux/, "no more Flux than the ECM has");
+            const out = await call("barrageStart", { vehicleUuid: J.uuid, flux: 9, targetDeckUuids: [dA.uuid] });
+            assert.equal(out.boxes, 3);
+            for (const ch of ["command", "simsense", "system"]) assert.equal(EWX.channelBoxesOf(RCN.netOf(dA), ch), 3, `3 boxes on ${ch}, no Interception Test`);
+            assert.equal(S.baseSignature(J), 2, "4 − ⌊9 ÷ 2⌋ = 0 → the floor of 2");
+            const O = await mk("Quench Barrage Observer", {});
+            assert.equal(S.ewTermOf(O, J).barrage, 2, "the 2 points past the floor offset Signature-raising modifiers");
+            await call("ewToggle", { vehicleUuid: J.uuid, deviceId: ecm.id, on: false });
+            assert.isNull(S.barrageOf(J), "switching the ECM off ends the barrage");
+            assert.equal(S.baseSignature(J), 4);
+          } finally { ON.delete("r2BarrageJamming"); }
+        });
       });
 
       describe("The security rigger (Part 5d-1, R2 p.77–80)", function () {

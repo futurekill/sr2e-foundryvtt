@@ -14,6 +14,11 @@
 - **MIJI on multiple channels** (setting "Rigger 2: MIJI on multiple channels", p.90): the deck panel's MIJI dialog
   offers every combination of intercepted channels; one test (one MIJI type) at +3 TN per extra channel, and the
   result lands on each channel.
+- **Barrage jamming** (setting "Rigger 2: barrage jamming", p.90): from the Sensors panel, a vehicle with its ECM on
+  jams every channel of the networks the rigger chooses at once — no Interception Test, ⌊Flux ÷ 3⌋ boxes on each
+  channel, range = the standard range ÷ 20 (ruling R6-2). While it keeps jamming, its Signature drops 1 per 2 Flux
+  used, not below 2; the reduction past 2 cancels ECM and ED raises against it. Switching the ECM off, or **Stop**,
+  ends it.
 
 ## 0.174.0 — 2026-11-27
 

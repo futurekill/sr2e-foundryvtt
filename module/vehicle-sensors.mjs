@@ -16,7 +16,7 @@
  *   - The Sensor Test (Sensor Rating dice, no pools) is reserved, rolled and recorded by the GM in ONE queue step for
  *     the controlling player, idempotent by the caller's event id.
  */
-import { FOOTPRINT_KINDS, footprintFlux, footprintRating } from "./rules/vehicle-advanced-rules.mjs";
+import { FOOTPRINT_KINDS, footprintFlux, footprintRating, barrageSignature } from "./rules/vehicle-advanced-rules.mjs";
 import { gmCall, gmOp, controllerOf, followId } from "./vehicle-play.mjs";
 import { itemOperable, operableRating } from "./rules/vehicle-subsystem-rules.mjs";
 import { enqueueAttack } from "./engagement.mjs";
@@ -291,7 +291,27 @@ export function ewTermOf(observer, target) {
   const ed = target?.type === "vehicle" ? edOn(target, observer) ?? 0 : 0;
   // Footprint (optional, R2 p.87; 6b.1): the target's transmitters make it easier to find — off the TN.
   const footprint = footprintOf(target)?.rating ?? 0;
-  return { ecm: maxEffect(ecm), ed, footprint, total: maxEffect(ecm) + ed - footprint };
+  // A barrage jammer's Signature cut past the floor of 2 offsets what raises it (R2 p.90; 6b.7): ECM and ED here.
+  const b = barrageOf(target), offset = b ? barrageSignature(target.system.effectiveSignature ?? target.system.signature ?? 0, b.flux).excess : 0;
+  return { ecm: maxEffect(ecm), ed, footprint, barrage: offset, total: Math.max(0, maxEffect(ecm) + ed - offset) - footprint };
+}
+
+/**
+ * A vehicle's barrage jamming (6b.7, R2 p.90; optional) while it stands: its record, as long as the option is on and the
+ * same ECM suite is still on (switching it off bumps the device generation and ends it). Null otherwise.
+ */
+export function barrageOf(vehicle) {
+  if (vehicle?.type !== "vehicle" || !r2Option("r2BarrageJamming")) return null;
+  const b = vehicle.getFlag("sr2e", "barrage");
+  if (!b?.deviceId || !activeOf(vehicle, "ecm").some(t => t.id === b.deviceId)) return null;
+  return devGen(vehicle, b.deviceId) === b.deviceGen ? b : null;
+}
+/** The vehicle's best ECM suite that is switched on, for barrage jamming: id, rating, live Flux and range, generation. */
+export function barrageEcm(vehicle) {
+  const t = best(activeOf(vehicle, "ecm"));
+  if (!t) return null;
+  const f = txFlux(vehicle, t);
+  return { id: t.id, name: t.item?.name ?? "ECM", rating: t.rating, flux: f.flux, gen: devGen(vehicle, t.id) };
 }
 
 /**
@@ -447,7 +467,10 @@ function vehicleArg(uuid, user) {
 /** The base TN for a Sensor Test against this target (p.28, p.61): a vehicle's Signature, 6 for a (meta)human. */
 export function baseSignature(target, gmValue = null) {
   if (Number.isFinite(gmValue)) return gmValue;
-  if (target?.type === "vehicle") return target.system.effectiveSignature ?? target.system.signature ?? 0;
+  if (target?.type === "vehicle") {
+    const sig = target.system.effectiveSignature ?? target.system.signature ?? 0, b = barrageOf(target);
+    return b ? barrageSignature(sig, b.flux).signature : sig;   // a barrage jammer is easier to find (R2 p.90)
+  }
   if (target?.type === "character") return 6;
   // NPCs (4b.7, p.61): a critter on the Critter Signature Ratings Table by name; a metahuman 6; else the GM's value.
   if (target?.type === "npc") return critterSignature(target.name) ?? (["human", "dwarf", "elf", "ork", "troll"].includes(target.system.race) ? 6 : null);
