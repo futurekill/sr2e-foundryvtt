@@ -1,5 +1,5 @@
 /**
- * Electronic warfare against remote-control networks (Rigger 2 p.68–72; docs/PLAN-vehicles-phase2.md Part 5b). Pure:
+ * Electronic warfare against remote-control networks (Rigger 2 p.68–72; docs/archive/plans/PLAN-vehicles-phase2.md Part 5b). Pure:
  * no Foundry. The records live on the target deck (`flags.sr2e.rcNet`: monitors, carriers, freqGen, alert, bogus,
  * channelAuthority) and the intruder's deck (`flags.sr2e.ewIntercepts`); module/ew.mjs runs the ops.
  */

@@ -1,5 +1,5 @@
 /**
- * Rigger 2 variable fuel consumption (R2 p.81–83; docs/PLAN-vehicles-phase2.md 6a.1). Pure: no Foundry. Tables read
+ * Rigger 2 variable fuel consumption (R2 p.81–83; docs/archive/plans/PLAN-vehicles-phase2.md 6a.1). Pure: no Foundry. Tables read
  * from the page renders (Economy Rating Table, Flight Maneuvers Table, Fuel Grade Effects Table).
  */
 const num = (v) => Number(v) || 0;

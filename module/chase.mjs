@@ -1,5 +1,5 @@
 /**
- * Rigger 2 vehicle combat, the chase (R2 p.41–49; docs/PLAN-vehicles-phase2.md Part 3, 3.0 + 3a). A chase is
+ * Rigger 2 vehicle combat, the chase (R2 p.41–49; docs/archive/plans/PLAN-vehicles-phase2.md Part 3, 3.0 + 3a). A chase is
  * `flags.sr2e.chase` on a Foundry Combat, written ONLY by the active GM through GM ops:
  *   - `chase:<combatId>` queues every chase write; `chase-membership` (world-wide) every membership change and every
  *     vehicle damage commit's lookup. Lock order: chase-membership → chase:<combatId> → vdmg:<uuid>. External effects

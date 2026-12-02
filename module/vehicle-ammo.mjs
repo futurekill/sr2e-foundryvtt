@@ -1,5 +1,5 @@
 /**
- * One authoritative ammunition queue under Rigger 2 (docs/PLAN-vehicles-phase2.md 4b.4). EVERY mutation of a weapon's
+ * One authoritative ammunition queue under Rigger 2 (docs/archive/plans/PLAN-vehicles-phase2.md 4b.4). EVERY mutation of a weapon's
  * loaded ammunition — ordinary attacks, missile launches, cancellations, reloads — is the GM op `ammo`, run by the
  * active GM in the queue `ammo:<weaponUuid>`, with its receipt in the SAME weapon update:
  *   weapon flags.sr2e.ammoReceipts.<eventId> = { spent } | { payload } | { cancelled: true }

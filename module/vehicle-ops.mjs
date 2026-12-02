@@ -1,5 +1,5 @@
 /**
- * Rigger 2 special vehicle operations — Part 5c (R2 p.33–36; docs/PLAN-vehicles-phase2.md 5c). The arithmetic is in
+ * Rigger 2 special vehicle operations — Part 5c (R2 p.33–36; docs/archive/plans/PLAN-vehicles-phase2.md 5c). The arithmetic is in
  * module/rules/vehicle-ops-rules.mjs; Stress goes through the GM op `stress` (adjustStress, receipted); takeoff and
  * landing are Driving Tests (promptDrivingTest/rollDrivingTest with `flight`); legs keep a vehicle out of the chase
  * (chase.mjs); an ACV's crash cap lives in the crash record (vehicle-damage.mjs).

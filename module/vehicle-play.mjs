@@ -1,5 +1,5 @@
 /**
- * Vehicles in play, core rulebook (docs/PLAN-vehicles-phase2.md Part 1): who controls a vehicle, the ONE vehicle
+ * Vehicles in play, core rulebook (docs/archive/plans/PLAN-vehicles-phase2.md Part 1): who controls a vehicle, the ONE vehicle
  * damage commit (the active GM's per-vehicle queue) with its crash triggers, and Control Pool spends.
  */
 import * as LP from "./learning-pool.mjs";
@@ -197,7 +197,7 @@ GM_OPS.damage = async ({ vehicleUuid, boxes, source, eventId, receipt, woundLeve
     const staged = woundLevel ?? woundLevelOf(boxes), destroyedNow = before < max && value >= max;
     const upd = { [path]: receipt?.value ?? boxes, "system.conditionMonitor.value": value };
     // Follow-ups are recorded in the SAME update as the damage, then posted once by the GM's delivery
-    // (docs/PLAN-vehicles-phase2.md 3b.1, 3b.3).
+    // (docs/archive/plans/PLAN-vehicles-phase2.md 3b.1, 3b.3).
     const follow = {};
     if (r2) {
       // Rigger 2: the speed is the chase entry's (else the caller's; else parked); each qualifying EVENT is its own.
@@ -527,7 +527,7 @@ export function bindVehicleCardButtons(message, html) {
   on(".sr2e-driving-resolve-btn", () => resolveDrivingTest(message));
 }
 
-/* ── Rigger 2 standard operations (docs/PLAN-vehicles-phase2.md Part 2a) ──────────────────────────────────────── */
+/* ── Rigger 2 standard operations (docs/archive/plans/PLAN-vehicles-phase2.md Part 2a) ──────────────────────────────────────── */
 
 /** Working equipment: a factory item, a Workshop design mod, or an installed customization with one of these keys. */
 export function hasWorkingMod(vehicle, ...keys) {

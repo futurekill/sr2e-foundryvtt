@@ -1,5 +1,5 @@
 /**
- * Rigger 2 fuel (R2 p.81–83; docs/PLAN-vehicles-phase2.md 6a.1). EVERY change to `system.fuelLevel` — travel, chase
+ * Rigger 2 fuel (R2 p.81–83; docs/archive/plans/PLAN-vehicles-phase2.md 6a.1). EVERY change to `system.fuelLevel` — travel, chase
  * rounds, idle drones, flight maneuvers, leaks, refuelling and the owner's edits — is the GM op `fuel` in the vehicle
  * queue with its receipt `flags.sr2e.vfuel.<eventId>` in the same update. The op authorizes each change by its ORIGIN's
  * option (travel/chase/idle → r2Fuel, flight → r2FlightFuel, leak → r2Subsystems); refuelling and edits always pass.

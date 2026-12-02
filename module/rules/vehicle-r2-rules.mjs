@@ -1,5 +1,5 @@
 /**
- * Rigger 2 standard vehicle operations (docs/PLAN-vehicles-phase2.md Part 2a). Pure: no Foundry.
+ * Rigger 2 standard vehicle operations (docs/archive/plans/PLAN-vehicles-phase2.md Part 2a). Pure: no Foundry.
  * Pages: Rigger 2 p.20–26 (Driving Test, attributes, Stress, repairs), p.120 (engine customization).
  */
 

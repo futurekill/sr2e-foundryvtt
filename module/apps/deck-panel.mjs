@@ -1,5 +1,5 @@
 /**
- * The remote-control deck panel (docs/PLAN-vehicles-phase2.md Part 5a.8): one window per deck — its connection and
+ * The remote-control deck panel (docs/archive/plans/PLAN-vehicles-phase2.md Part 5a.8): one window per deck — its connection and
  * operator, subscribers and affiliation, reachability, each drone's mode, the primary, standing orders — with the
  * actions and their costs. Every change is a GM op in module/rc-net.mjs.
  */

@@ -1584,7 +1584,7 @@ VERDICT: REVISE
 ## 5d code review round 3 — Codex (medium, fix-only)
 1. **A connected but jacked-out defender prevents an uncontested takeover.** `rcEligibility` can clear the defender’s rigging while leaving the CCSS connected. [rcombatStart](/Users/jcandalino/Code/foundryvtt/shadowrun/sr2e-foundryvtt/module/ew.mjs:374) still creates a contested combat because it finds an operator; the first combat action then fails [combatLive](/Users/jcandalino/Code/foundryvtt/shadowrun/sr2e-foundryvtt/module/ew.mjs:257) and voids it. The intruder never gains control.
 
-2. **The rejection of #4 leaves a stated entry requirement unenforced.** The [plan](/Users/jcandalino/Code/foundryvtt/shadowrun/sr2e-foundryvtt/docs/PLAN-vehicles-phase2.md:1642) requires the module *and its software*. [loadIntruder](/Users/jcandalino/Code/foundryvtt/shadowrun/sr2e-foundryvtt/module/ew.mjs:193) accepts an active cyberdeck with the module even when the decker has no running emulation software. A GM ruling that software is checked manually does not gate that access operation.
+2. **The rejection of #4 leaves a stated entry requirement unenforced.** The [plan](/Users/jcandalino/Code/foundryvtt/shadowrun/sr2e-foundryvtt/docs/archive/plans/PLAN-vehicles-phase2.md:1642) requires the module *and its software*. [loadIntruder](/Users/jcandalino/Code/foundryvtt/shadowrun/sr2e-foundryvtt/module/ew.mjs:193) accepts an active cyberdeck with the module even when the decker has no running emulation software. A GM ruling that software is checked manually does not gate that access operation.
 
 VERDICT: REVISE
 ### Claude's response

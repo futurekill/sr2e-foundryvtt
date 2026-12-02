@@ -1,5 +1,5 @@
 /**
- * The chase panel (docs/PLAN-vehicles-phase2.md 3a.2): one window per combat, opened from the combat tracker. The GM
+ * The chase panel (docs/archive/plans/PLAN-vehicles-phase2.md 3a.2): one window per combat, opened from the combat tracker. The GM
  * sets up entries, drivers, aboard lists, groups, speeds, terrain and pursuit pairs (p.42 step 1); drivers roll Driver
  * Points and take vehicle actions; aboard characters relocate hidden vehicles. Every change is a GM op (chase.mjs).
  */

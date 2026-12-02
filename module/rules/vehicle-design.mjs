@@ -385,7 +385,7 @@ export function vehicleCapacity({ cargo = 0, load = 0, optionCf = 0, optionLoad 
  * added, p.114). `spec.base` is used only where the table gives a range (special vehicles, 1–2.5).
  */
 /**
- * Quality Factors (R2 p.84–85; docs/PLAN-vehicles-phase2.md 6a.3): Mark-Up modifier per level, max levels, and play
+ * Quality Factors (R2 p.84–85; docs/archive/plans/PLAN-vehicles-phase2.md 6a.3): Mark-Up modifier per level, max levels, and play
  * effects. `maint` multiplies Maintenance per level; `stressTn` / `brTn` / `collisionTn` add per level.
  */
 export const QUALITY_FACTORS = {

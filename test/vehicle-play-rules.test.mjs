@@ -1,4 +1,4 @@
-// Vehicle rules in play, core rulebook (docs/PLAN-vehicles-phase2.md Part 1).
+// Vehicle rules in play, core rulebook (docs/archive/plans/PLAN-vehicles-phase2.md Part 1).
 import { describe, it, expect } from "vitest";
 import { impactDamage, woundLevelOf, levelBelow, vehicleOperationMod, movingTargetMod, positionOutcomes, crashTrigger,
   vehicleSkillDice, manipulationVsVehicle, reservedControl } from "../module/rules/vehicle-play-rules.mjs";

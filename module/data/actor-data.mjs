@@ -412,7 +412,7 @@ export class CharacterData extends SR2EDataModel {
         new fields.StringField({ required: false, blank: true }),
         { initial: [] }
       ),
-      // The linked vehicles this character is driving or rigging right now (docs/PLAN-vehicles-phase2.md):
+      // The linked vehicles this character is driving or rigging right now (docs/archive/plans/PLAN-vehicles-phase2.md):
       // written only by the active GM (vehicle-play.mjs setControl), never held by two characters.
       controlledVehicles: new fields.ArrayField(
         new fields.StringField({ required: false, blank: true }),
@@ -2155,7 +2155,7 @@ export class VehicleData extends SR2EDataModel {
     return {
       citation: SR2EDataModel.citationField(),   // chargen M1b: where the vehicle is printed
       vehicleType: new fields.StringField({ initial: "ground" }),
-      // Rigger 2 Vehicle Points class (p.42; docs/PLAN-vehicles-phase2.md 3a.1); blank = derived (chase.mjs classOf).
+      // Rigger 2 Vehicle Points class (p.42; docs/archive/plans/PLAN-vehicles-phase2.md 3a.1); blank = derived (chase.mjs classOf).
       r2Class: new fields.StringField({ initial: "", blank: true, choices: ["", ...Object.keys(VEHICLE_POINTS)] }),
       // Driving skill override (e.g. "bike"); empty = type default from
       // CONFIG.SR2E.vehicleSkillDefaults
@@ -2171,7 +2171,7 @@ export class VehicleData extends SR2EDataModel {
       // Explicit sensor presence (R2 p.27, p.31; plan 4a.3): null = auto (Sensor > 0 or a Sensors item); true marks a
       // Rating-0 system (rangefinders, ultrasound, laser proximity; 250 m), false = no sensors at all.
       sensorInstalled: new fields.BooleanField({ nullable: true, initial: null }),
-      // Stress Rating (Rigger 2 p.25–26; docs/PLAN-vehicles-phase2.md 2a.3): written only by the GM vehicle op. Its
+      // Stress Rating (Rigger 2 p.25–26; docs/archive/plans/PLAN-vehicles-phase2.md 2a.3): written only by the GM vehicle op. Its
       // permanent part is derived from the engine records (flags.sr2e.engineStress), never stored.
       stress: new fields.NumberField({ integer: true, initial: 0, min: 0 }),
       cargo: new fields.NumberField({ initial: 0, min: 0 }),

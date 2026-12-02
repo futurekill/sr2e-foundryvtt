@@ -1,5 +1,5 @@
 /**
- * Electronic warfare against remote-control networks — Part 5b-1 (Rigger 2 p.68–72; docs/PLAN-vehicles-phase2.md 5b.0–
+ * Electronic warfare against remote-control networks — Part 5b-1 (Rigger 2 p.68–72; docs/archive/plans/PLAN-vehicles-phase2.md 5b.0–
  * 5b.3, 5b.5–5b.6). Rules arithmetic: module/rules/ew-rules.mjs. Everything here is a GM op run in `rc-control`.
  *   TARGET deck  `flags.sr2e.rcNet`: monitors.<channel>.entries.<eventId> { op, attackerKey, attackerRating, boxes, at },
  *     carriers.<channel> = "lost" (absent = connected), freqGen, alert, bogus.<eventId>, ew.<aid> (a MIJI exchange).

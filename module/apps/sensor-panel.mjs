@@ -1,5 +1,5 @@
 /**
- * The Sensors panel (docs/PLAN-vehicles-phase2.md Part 4a): one window per vehicle, from its sheet (Rigger 2 only).
+ * The Sensors panel (docs/archive/plans/PLAN-vehicles-phase2.md Part 4a): one window per vehicle, from its sheet (Rigger 2 only).
  * Shows each transmitter's Flux and range with its conditions, the ECM/ECCM/ED/ECD toggles, the GM's Flux boosts,
  * the sensor components and footage guidance, the vehicle's locks and the EW that bears on it. Every change is a GM op
  * (module/vehicle-sensors.mjs).

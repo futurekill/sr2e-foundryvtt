@@ -493,7 +493,7 @@ Setting **VR2.0 utility options** on (world, reload), Matrix ruleset VR2.0.
 - [ ] "Clear blast areas" and the "Clear Templates (this scene)" macro remove them; on v13 the same actions still clear Measured Templates.
 - [ ] A world with old templates opened on v14: smoke still raises the visibility TN; Ice Sheet still triggers its crossing card.
 
-## 11. Vehicles & rigging (core rules: docs/PLAN-vehicles-phase2.md Part 1; Quench `sr2e.vehicle-play`)
+## 11. Vehicles & rigging (core rules: docs/archive/plans/PLAN-vehicles-phase2.md Part 1; Quench `sr2e.vehicle-play`)
 - [ ] Vehicle sheet: handling/speed/body/armor/condition; Vehicles tab shows cruising speed with km/h.
 - [ ] **Control:** a player presses Control on a linked vehicle → "Driving"; a second player's character takes it →
       the first loses it. Remove (unlink) clears control.
@@ -1242,7 +1242,7 @@ If those five all work, the core loop is healthy.
 - [ ] Import the Liebre RPV: it has the Vanquisher minigun with 1,000 rounds; the Halcón has no weapons.
 - [ ] Rigger 2 off: no button, imports keep their compendium stats.
 
-## Rigger 2 sensors and EW (`sr2e.sensors` batch; docs/PLAN-vehicles-phase2.md Part 4a)
+## Rigger 2 sensors and EW (`sr2e.sensors` batch; docs/archive/plans/PLAN-vehicles-phase2.md Part 4a)
 Automated (Quench): a lock dies out of range and stays dead back in range; a lock dies when the target hides in a chase,
 even after relocation; one jammer roll read at two observers' Sensor Ratings; switching ECM off ends its effect; ED hides
 the public TN; boosts refused without a port / over an amplifier's rating, a valid amplifier boost raises Flux.
@@ -1251,7 +1251,7 @@ Apply → range drops a band; Sensor Test with a token targeted; toggle ECM on a
 (an ECM card, then +N on the TN); buy a Sensor Upgrade: Magnification in Customize and finish it → magnification rises
 by 50× per level; turn the ED setting on and check the observer's card hides the TN.
 
-## Rigger 2 gunnery (`sr2e.sensors` batch; docs/PLAN-vehicles-phase2.md Part 4b)
+## Rigger 2 gunnery (`sr2e.sensors` batch; docs/archive/plans/PLAN-vehicles-phase2.md Part 4b)
 Automated (Quench): manual gunnery replaces attacker movement and p.108 with the p.57 rows; sensor-enhanced refused
 without a lock, Signature TN and ½ Sensor dice with one; reload with an ammunition swap (escrowed eject credited once);
 receipted, idempotent spends refused past the clip; a missile launch spends the round, holds the Turn's end until its
@@ -1265,7 +1265,7 @@ indirectly; take the designator off before Phase 0 → the area-effect card and 
 different missile type and check both reserves.
 
 
-## Rigger 2 Quality Factors (optional "Rigger 2: Quality Factors"; docs/PLAN-vehicles-phase2.md Part 6a.3)
+## Rigger 2 Quality Factors (optional "Rigger 2: Quality Factors"; docs/archive/plans/PLAN-vehicles-phase2.md Part 6a.3)
 Automated (Vitest `test/vehicle-quality.test.mjs`): levels clamp to the printed maxima; Maintenance ×.9 / ×1.2 per level;
 Stress, Build/Repair and collision TNs; the modifier joins the Mark-Up before the special-design multipliers and
 existing callers are unchanged; the Stress Test with Ruggedness/Fragility; the month's overhead × the Maintenance factor.

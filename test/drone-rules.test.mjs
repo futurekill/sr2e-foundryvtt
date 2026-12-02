@@ -51,7 +51,7 @@ describe("remote-control equipment identity", () => {
   });
 });
 
-// The security rigger (Rigger 2 p.77–80, read from 120-dpi renders; docs/PLAN-vehicles-phase2.md 5d).
+// The security rigger (Rigger 2 p.77–80, read from 120-dpi renders; docs/archive/plans/PLAN-vehicles-phase2.md 5d).
 import { VIGILANCE, vigilanceCount, ccssComponentRefusal, ccssMode, ccssPerceptionTn } from "../module/rules/drone-rules.mjs";
 describe("CCSS (Rigger 2 p.77–80)", () => {
   it("Vigilance Code Criteria Table (p.79): Blue 1, Green 2, Amber 3, Red 4 successes; unknown → Green", () => {

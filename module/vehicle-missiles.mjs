@@ -1,5 +1,5 @@
 /**
- * Rigger 2 missiles (R2 p.59–60; docs/PLAN-vehicles-phase2.md 4b.4). A launch is a durable record on the shooter's
+ * Rigger 2 missiles (R2 p.59–60; docs/archive/plans/PLAN-vehicles-phase2.md 4b.4). A launch is a durable record on the shooter's
  * vehicle (or the shooter), `flags.sr2e.launches.<id> = { shooterUuid, gunnerUuid, sourceVehicleUuid, targetUuid,
  * targetTokenUuid, mode: continuous|fireAndForget, lock, payload, combatId, round, state }` — state launched → rolling
  * → resolved | lost | cancelled. Nothing is rolled at launch: every missile strikes at the end of its Combat Turn

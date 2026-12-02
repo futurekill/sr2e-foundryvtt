@@ -1,5 +1,5 @@
 /**
- * Rigger 2 vehicle combat, the chase (R2 p.41–49; docs/PLAN-vehicles-phase2.md Part 3a). Pure: no Foundry globals.
+ * Rigger 2 vehicle combat, the chase (R2 p.41–49; docs/archive/plans/PLAN-vehicles-phase2.md Part 3a). Pure: no Foundry globals.
  * Every table below was read from 300-dpi renders of the page cited.
  */
 

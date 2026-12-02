@@ -1,4 +1,4 @@
-// Maintenance overhead and mechanic labour (Rigger 2 p.18–19; docs/PLAN-vehicles-phase2.md 2b.5).
+// Maintenance overhead and mechanic labour (Rigger 2 p.18–19; docs/archive/plans/PLAN-vehicles-phase2.md 2b.5).
 import { describe, it, expect } from "vitest";
 import { overheadAmount, overheadPayment, assessMonth, catchUpProblems, mechanicLabour, stressPatch, lifestyleDiscount } from "../module/rules/vehicle-overhead-rules.mjs";
 import { readFileSync, readdirSync } from "node:fs";

@@ -1,5 +1,5 @@
 /**
- * Vehicle damage follow-ups, crashes and occupant damage (docs/PLAN-vehicles-phase2.md 3b.1, 3b.3; both rulesets):
+ * Vehicle damage follow-ups, crashes and occupant damage (docs/archive/plans/PLAN-vehicles-phase2.md 3b.1, 3b.3; both rulesets):
  *   - A damage commit records its follow-ups (rigger feedback, a Crash Test, an automatic crash) in the SAME update
  *     (vehicle-play.mjs GM_OPS.damage); the GM's delivery here posts each card once (`flags.sr2e.vfollowId` reconcile).
  *   - A crash is one recoverable transaction on the vehicle, `flags.sr2e.crashes.<cid>` keyed by its follow-up id:

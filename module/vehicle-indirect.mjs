@@ -1,5 +1,5 @@
 /**
- * Rigger 2 indirect fire and area-effect attacks (R2 p.60–61; docs/PLAN-vehicles-phase2.md 4b.5–4b.6).
+ * Rigger 2 indirect fire and area-effect attacks (R2 p.60–61; docs/archive/plans/PLAN-vehicles-phase2.md 4b.5–4b.6).
  *
  * Equipment (p.60): the FDDM route — the spotter, the weapon's platform and the rigger's remote-control deck each carry
  * a BattleTac FDDM (`flags.sr2e.rule: "fddm"`: receiver module, Snake-Eyes, master units) — or a target designator

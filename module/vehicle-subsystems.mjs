@@ -1,5 +1,5 @@
 /**
- * Rigger 2 vehicle subsystem damage (R2 p.85–87, optional `r2Subsystems`; docs/PLAN-vehicles-phase2.md 6a.4).
+ * Rigger 2 vehicle subsystem damage (R2 p.85–87, optional `r2Subsystems`; docs/archive/plans/PLAN-vehicles-phase2.md 6a.4).
  *   - A damage commit of Moderate or worse from one source records a `vfollow.<fid>.subsystem` follow-up in the SAME
  *     update (vehicle-play.mjs GM_OPS.damage); the GM's delivery posts its card; the controlling player (or the GM)
  *     clicks it and the GM op `subsystemRoll` rolls the count and the tables ONCE (the follow-up's state).

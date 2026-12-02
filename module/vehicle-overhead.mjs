@@ -1,5 +1,5 @@
 /**
- * Maintenance overhead (Rigger 2 p.18–19; docs/PLAN-vehicles-phase2.md 2b.5). Rigger 2 ruleset only.
+ * Maintenance overhead (Rigger 2 p.18–19; docs/archive/plans/PLAN-vehicles-phase2.md 2b.5). Rigger 2 ruleset only.
  *
  * Months are GM-advanced: the hidden world setting `vehicleOverheadMonth` is the last month that has ENDED (0 = none).
  * Each billed vehicle (linked to a character) carries `flags.sr2e.overhead = { stress (this month's Stress so far),

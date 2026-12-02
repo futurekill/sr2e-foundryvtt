@@ -1,4 +1,4 @@
-// Rigger 2 advanced options, Part 6b (R2 p.87–90 rendered 2026-11-27; docs/PLAN-vehicles-phase2.md 6b).
+// Rigger 2 advanced options, Part 6b (R2 p.87–90 rendered 2026-11-27; docs/archive/plans/PLAN-vehicles-phase2.md 6b).
 import { describe, it, expect } from "vitest";
 import { footprintFlux, footprintRating, footprintReduceTn, footprintOp, barrageBoxes, barrageRange, barrageSignature, preprogramCost, preprogramTnRefusal } from "../module/rules/vehicle-advanced-rules.mjs";
 

@@ -2,7 +2,7 @@
 
 ## 0.176.0 — 2026-12-02
 
-### Added — Rigger 2 advanced options, Part 6b continued (R2 p.88–90; docs/PLAN-vehicles-phase2.md)
+### Added — Rigger 2 advanced options, Part 6b continued (R2 p.88–90; docs/archive/plans/PLAN-vehicles-phase2.md)
 - **Partial MIJI** (setting "Rigger 2: partial MIJI", p.90): when another network's deck is out of your device's
   range but some of its drones are in range, you can still intercept it and run meaconing, intrusion or jamming. Only
   the drones in range are affected: their own tests take the degradation, a channel filled to 10 is lost for them
@@ -29,7 +29,7 @@
 
 ## 0.175.0 — 2026-12-02
 
-### Added — Rigger 2 advanced options, Part 6b (R2 p.87–90; docs/PLAN-vehicles-phase2.md)
+### Added — Rigger 2 advanced options, Part 6b (R2 p.87–90; docs/archive/plans/PLAN-vehicles-phase2.md)
 - **Footprint** (setting "Rigger 2: Footprint", p.87–88): a vehicle's active radios, RC decks, sensors and ECM
   (total Flux ÷ 10, rounded) come off the TN of Sensor Tests and sensor-enhanced gunnery against its Signature. The
   sensor panel shows it and offers **Reduce Footprint** (Electronic Warfare Test vs Footprint + 4, +2 per later
@@ -69,7 +69,7 @@
 
 ## 0.174.0 — 2026-11-27
 
-### Added — the security rigger (Rigger 2 p.77–80; Part 5d, docs/PLAN-vehicles-phase2.md)
+### Added — the security rigger (Rigger 2 p.77–80; Part 5d, docs/archive/plans/PLAN-vehicles-phase2.md)
 - A **CCSS** item type (closed-circuit simsense security system): Technical Rating, Vigilance Code, encryption,
   components (rooms, corridor sections, device groups with their devices). It is its own hardwired remote-control deck,
   so no interception or MIJI reaches it. **Needs a Foundry server restart** (a new item type).
@@ -584,7 +584,7 @@ Updates appendix (p.278–279):
 ## 0.154.0 — 2026-11-15
 
 ### Added
-- **Rigger 2 gunnery** (R2 p.56–61; docs/PLAN-vehicles-phase2.md Part 4b), under the Rigger 2 vehicle ruleset. The attack
+- **Rigger 2 gunnery** (R2 p.56–61; docs/archive/plans/PLAN-vehicles-phase2.md Part 4b), under the Rigger 2 vehicle ruleset. The attack
   dialog's Tactics tab gets a **Rigger 2 gunnery** section:
   - **Manual gunnery** (p.56–58), the default for a vehicle-mounted weapon or a shooter aboard: the Manual Gunnery
     Modifiers Table replaces the attacker-movement rows and the p.108 speed table — drone legs, an unmounted weapon from
@@ -616,7 +616,7 @@ Updates appendix (p.278–279):
 ## 0.153.0 — 2026-11-14
 
 ### Added
-- **Rigger 2 sensors and electronic warfare** (R2 p.27–32, p.58; docs/PLAN-vehicles-phase2.md Part 4a), under the Rigger 2
+- **Rigger 2 sensors and electronic warfare** (R2 p.27–32, p.58; docs/archive/plans/PLAN-vehicles-phase2.md Part 4a), under the Rigger 2
   vehicle ruleset. A **Sensors** button on the vehicle sheet opens the Sensors panel:
   - **Sensor Test** (p.28–30): Sensor Rating dice against the target's Signature (a (meta)human 6; critters: the GM's
     value) with the Sensor Test Modifiers Table and the vehicle's damage; the card prints the Sensor Test Results Table.
@@ -643,7 +643,7 @@ Updates appendix (p.278–279):
 ## 0.152.0 — 2026-11-13
 
 ### Added
-- **Rigger 2 vehicles and magic** (R2 p.53–55; docs/PLAN-vehicles-phase2.md Part 3c, which completes Part 3):
+- **Rigger 2 vehicles and magic** (R2 p.53–55; docs/archive/plans/PLAN-vehicles-phase2.md Part 3c, which completes Part 3):
   - **Spells against vehicles**: a damaging manipulation is an ordinary weapon (level −1, Power less armour; it can
     bounce off); a physical combat spell is an "inside-out" anti-vehicle attack: Force less HALF the armour, never
     below TN 2, resisted with Body. Either way the spell needs MORE successes than the vehicle (a tie fails).
@@ -658,7 +658,7 @@ Updates appendix (p.278–279):
 ## 0.151.0 — 2026-11-13
 
 ### Added
-- **Rigger 2 vehicle damage** (R2 p.49–53; docs/PLAN-vehicles-phase2.md Part 3b), under the Rigger 2 vehicle ruleset:
+- **Rigger 2 vehicle damage** (R2 p.49–53; docs/archive/plans/PLAN-vehicles-phase2.md Part 3b), under the Rigger 2 vehicle ruleset:
   - **Weapons against vehicles** (p.53): the weapon's level drops one step (anti-vehicle munitions keep it), armour cuts
     the Power (anti-vehicle and APDS: half), a weapon whose standard Power doesn't beat the armour does nothing, and a
     Light weapon needs special ammunition. The vehicle rolls Body dice (an NPC driver adds their Professional Rating)
@@ -693,7 +693,7 @@ Updates appendix (p.278–279):
 ## 0.150.0 — 2026-11-13
 
 ### Added
-- **The Rigger 2 chase** (R2 p.41–49; docs/PLAN-vehicles-phase2.md Part 3a), under the Rigger 2 vehicle ruleset:
+- **The Rigger 2 chase** (R2 p.41–49; docs/archive/plans/PLAN-vehicles-phase2.md Part 3a), under the Rigger 2 vehicle ruleset:
   - A **Chase** window from the combat tracker. The GM adds vehicles and pedestrians, drivers, passengers, NPC groups,
     speeds, terrain and who pursues whom at what distance (Combat Turn step 1, p.42).
   - **Maneuver Score** = Vehicle Points (the new **Class** on the vehicle sheet; the 20-row table, p.42, derived from the
@@ -725,7 +725,7 @@ Updates appendix (p.278–279):
 ## 0.149.0 — 2026-11-12
 
 ### Added
-- **Vehicle maintenance overhead** under Rigger 2 (p.18–19; docs/PLAN-vehicles-phase2.md 2b.5):
+- **Vehicle maintenance overhead** under Rigger 2 (p.18–19; docs/archive/plans/PLAN-vehicles-phase2.md 2b.5):
   - **Month ends** (GM, Actors sidebar) closes the month for every vehicle linked to a character: its overhead is 1%
     of its cost value (the vehicle plus its accessories and modifications at their listed prices, rounded up) + 10 per
     Stress Point it took that month. A month still unpaid when the next one ends is **missed**: +1 Stress, once.
@@ -746,7 +746,7 @@ Updates appendix (p.278–279):
 ## 0.148.0 — 2026-11-12
 
 ### Added
-- **The rigger under Rigger 2** (R2 p.12–19; docs/PLAN-vehicles-phase2.md 2b-1):
+- **The rigger under Rigger 2** (R2 p.12–19; docs/archive/plans/PLAN-vehicles-phase2.md 2b-1):
   - **Control Pool** = the rigger's Reaction from NATURAL Quickness (no cyberware Quickness, move-by-wire's included;
     Intelligence enhancers count) + 2 per VCR level. **Move-by-wire** works against the rig: each level lowers the
     effective VCR by 1 for Reaction and Initiative while rigging, and the Control Pool by 1 (Monkeywrench, p.18).
@@ -790,7 +790,7 @@ Updates appendix (p.278–279):
 ## 0.147.0 — 2026-11-12
 
 ### Added
-- **Vehicle ruleset setting** (world, reloads every client; docs/PLAN-vehicles-phase2.md Part 2): *Core Rulebook*
+- **Vehicle ruleset setting** (world, reloads every client; docs/archive/plans/PLAN-vehicles-phase2.md Part 2): *Core Rulebook*
   (default) or *Rigger 2*, whose standard vehicle operations supersede the core chapter. Vehicles keep their stats:
   under Rigger 2 the stored speed is read as the Speed Rating (p.22), which a vehicle may exceed up to ×1.5. Vehicle
   combat stays the core rules (labelled so) until Rigger 2 vehicle combat is built.
@@ -821,7 +821,7 @@ Updates appendix (p.278–279):
 ## 0.146.0 — 2026-11-12
 
 ### Added
-- **Vehicles in play, core rules audit** (vehicle work Phase 2, Part 1; docs/PLAN-vehicles-phase2.md): every core
+- **Vehicles in play, core rules audit** (vehicle work Phase 2, Part 1; docs/archive/plans/PLAN-vehicles-phase2.md): every core
   vehicle rule (pp.84–85, 104–109, 183) checked against the book and the gaps filled.
   - **Control** button per linked vehicle on the Vehicles tab: the character driving or rigging it now. One controller
     per vehicle (the GM writes it). The controller makes its Crash Tests, lends its Control Pool to its damage

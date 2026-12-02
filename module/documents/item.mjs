@@ -1002,7 +1002,7 @@ export class SR2EItem extends Item {
 
     } else {
       // ── Ranged TN (SR2E p.100–110) ─────────────────────────────────────────
-      // Rigger 2 gunnery (docs/PLAN-vehicles-phase2.md 4b.1–4b.3): one explicit mode; "core" is every caller's default.
+      // Rigger 2 gunnery (docs/archive/plans/PLAN-vehicles-phase2.md 4b.1–4b.3): one explicit mode; "core" is every caller's default.
       // Rigger 2 gunnery is for guns and launchers; a bow or a thrown weapon never takes a sensor/missile mode (code r1).
       const r2 = ["throwing", "projectile"].includes(this.system.weaponType) ? null : await r2GunneryContext(this, actor, options, engage);
       if (r2?.refused) return ui.notifications.warn(`${this.name}: ${r2.refused}`);
@@ -2541,7 +2541,7 @@ export class SR2EItem extends Item {
 }
 
 /**
- * The Rigger 2 gunnery context of a ranged attack (docs/PLAN-vehicles-phase2.md 4b.1–4b.3), or null under core rules
+ * The Rigger 2 gunnery context of a ranged attack (docs/archive/plans/PLAN-vehicles-phase2.md 4b.1–4b.3), or null under core rules
  * or the "core" mode. Validated here, not trusted from the dialog: a sensor-enhanced attack needs the firing vehicle's
  * VALID lock on the target (4a.2; R4-2), and every number is read from live documents.
  */

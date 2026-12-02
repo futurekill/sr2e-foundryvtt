@@ -1,5 +1,5 @@
 /**
- * Interference contests — Part 5b.4 (Rigger 2 p.72; docs/PLAN-vehicles-phase2.md 5b.4). A rigger with a protocol
+ * Interference contests — Part 5b.4 (Rigger 2 p.72; docs/archive/plans/PLAN-vehicles-phase2.md 5b.4). A rigger with a protocol
  * emulation module fights for another network through its system channel; each opposed exchange puts the LOSER's net
  * successes as boxes on its OWN system channel; 10 boxes (or the other side exiting) hands the loser's network to the
  * winner.

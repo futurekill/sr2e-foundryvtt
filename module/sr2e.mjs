@@ -1365,7 +1365,7 @@ function _registerSystemSettings() {
     requiresReload: true
   });
 
-  // Vehicle ruleset (docs/PLAN-vehicles-phase2.md Part 2): the core book's vehicle chapter, or Rigger 2's, which
+  // Vehicle ruleset (docs/archive/plans/PLAN-vehicles-phase2.md Part 2): the core book's vehicle chapter, or Rigger 2's, which
   // supersedes it. Reload: derived vehicle data and roll logic must never mix the two.
   registerContestSetting();   // the interference-contest journal (5b.4), hidden
   game.settings.register("sr2e", "vehicleRuleset", {
@@ -3065,7 +3065,7 @@ Hooks.on("renderChatMessageHTML", (message, html, data) => {
     });
   });
 
-  // Vehicles in play (docs/PLAN-vehicles-phase2.md): ram, Crash Test due, occupants.
+  // Vehicles in play (docs/archive/plans/PLAN-vehicles-phase2.md): ram, Crash Test due, occupants.
   bindVehicleCardButtons(message, html);
   bindChaseCard(message, html);
   bindVehicleDamageCard(message, html);

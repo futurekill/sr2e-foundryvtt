@@ -119,7 +119,7 @@ export class SR2ECombat extends Combat {
   /**
    * @override
    * A new Combat Turn (SR2E p.78): everyone re-rolls Initiative, and the countdown restarts from the new highest
-   * total. Runs as ONE staged, resumable round change (docs/PLAN-vehicles-phase2.md 3.0) on the active GM.
+   * total. Runs as ONE staged, resumable round change (docs/archive/plans/PLAN-vehicles-phase2.md 3.0) on the active GM.
    */
   async nextRound() {
     if (!game.user.isGM) return gmCall("roundAdvance", { combatId: this.id, from: this.round });

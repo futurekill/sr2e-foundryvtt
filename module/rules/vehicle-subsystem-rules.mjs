@@ -1,5 +1,5 @@
 /**
- * Rigger 2 vehicle subsystem damage (R2 p.85–87; docs/PLAN-vehicles-phase2.md 6a.4). Pure: no Foundry. Tables 1–8 read
+ * Rigger 2 vehicle subsystem damage (R2 p.85–87; docs/archive/plans/PLAN-vehicles-phase2.md 6a.4). Pure: no Foundry. Tables 1–8 read
  * from the page render (p.86); the Light row of Table 8 is ruling R6-1 (+1 target modifier).
  */
 

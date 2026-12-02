@@ -1,5 +1,5 @@
 /**
- * Rigger dump shock (Rigger 2 p.64; docs/PLAN-vehicles-phase2.md 5a.6). Any time a rigger is DUMPED from a remote-control
+ * Rigger dump shock (Rigger 2 p.64; docs/archive/plans/PLAN-vehicles-phase2.md 5a.6). Any time a rigger is DUMPED from a remote-control
  * network — a forced ejection, never a voluntary disconnect — three things happen, each once:
  *   (1) disorientation: +2 on ALL the rigger's Success Tests for 10 Combat Turns (a timed Active Effect carrying the
  *       event id, read by `testTnModifiers`);

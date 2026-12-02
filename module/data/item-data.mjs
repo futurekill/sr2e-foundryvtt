@@ -38,7 +38,7 @@ import { skillsoftMemory, skillTiersFromAllocation, languageSkillRatings, effect
  * @param {string} s  The raw drain code string.
  * @returns {{ modifier: number, level: string, levelFromWound: boolean }}
  */
-/** Guided ordnance (R2 p.59; docs/PLAN-vehicles-phase2.md 4b.4): kind "" (none) | "missile" | "rocket". */
+/** Guided ordnance (R2 p.59; docs/archive/plans/PLAN-vehicles-phase2.md 4b.4): kind "" (none) | "missile" | "rocket". */
 function guidedField() {
   const fields = foundry.data.fields;
   return new fields.SchemaField({
@@ -1469,7 +1469,7 @@ export class VehicleModData extends SR2EDataModel {
       // A key may end in @<category> (bike, car, boat, fixedWing, rotor…) or @transport to apply only there; the specific
       // key wins over the plain one. E.g. Drive-by-Wire { handling: "-R", handlingOff: "-R" }.
       effects: new fields.ObjectField({ initial: {} }),
-      // Sensor component upgrades (Rigger 2 p.27; docs/PLAN-vehicles-phase2.md 4a.1): { <componentKey>: { added, level } }
+      // Sensor component upgrades (Rigger 2 p.27; docs/archive/plans/PLAN-vehicles-phase2.md 4a.1): { <componentKey>: { added, level } }
       // — a component the rating doesn't include, or magnification levels; written by the customization delivery only.
       components: new fields.ObjectField({ initial: {} }),
       // "levels": one system bought in level batches (turbocharging, armor, drive-by-wire…): its family's effects are
@@ -1692,7 +1692,7 @@ export class QualityData extends SR2EDataModel {
 }
 
 /**
- * A closed-circuit simsense system (Rigger 2 p.77–80; docs/PLAN-vehicles-phase2.md 5d). A HARDWIRED remote-control
+ * A closed-circuit simsense system (Rigger 2 p.77–80; docs/archive/plans/PLAN-vehicles-phase2.md 5d). A HARDWIRED remote-control
  * network (rc-net treats it as a deck: `rcNet` in its flags; no Signal Interception, MIJI or Signal Monitors, p.79).
  * Its Security Value = Technical Rating + Vigilance Code (p.78–79).
  */

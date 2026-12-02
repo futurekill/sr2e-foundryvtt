@@ -13318,7 +13318,7 @@ function stubWorldSettings(keys) {
     });
 
     // ── Vehicles (docs/archive/plans/PLAN-vehicle-builder.md) ──────────────────────────────────────────────────────────────────
-    // Vehicles in play, core rules (docs/PLAN-vehicles-phase2.md Part 1). Every die is rigged (randomUniform 0.2 → all 5s:
+    // Vehicles in play, core rules (docs/archive/plans/PLAN-vehicles-phase2.md Part 1). Every die is rigged (randomUniform 0.2 → all 5s:
     // TN ≤ 5 hits on every die, TN 6+ never), so each assertion is exact.
     quench.registerBatch("sr2e.vehicle-play", (context) => {
       const { describe, it, assert, before, after } = context;
@@ -13534,7 +13534,7 @@ function stubWorldSettings(keys) {
       });
     }, { displayName: "SR2E: Vehicles in play (core)" });
 
-    // Rigger 2 standard vehicle operations (docs/PLAN-vehicles-phase2.md Part 2a): Stress, the Driving Test, engine
+    // Rigger 2 standard vehicle operations (docs/archive/plans/PLAN-vehicles-phase2.md Part 2a): Stress, the Driving Test, engine
     // checks, repairs. The GM ops and flows don't read the world setting (the sheets do), so nothing here changes it.
     quench.registerBatch("sr2e.vehicle-r2", (context) => {
       const { describe, it, assert, before, after } = context;
@@ -13870,7 +13870,7 @@ function stubWorldSettings(keys) {
       });
     }, { displayName: "SR2E: Vehicles, Rigger 2 operations" });
 
-    // Rigger 2 vehicle combat, the chase (docs/PLAN-vehicles-phase2.md Part 3a). The ruleset is stubbed on this client
+    // Rigger 2 vehicle combat, the chase (docs/archive/plans/PLAN-vehicles-phase2.md Part 3a). The ruleset is stubbed on this client
     // only (no world setting changes); the test's own combat is never made active.
     quench.registerBatch("sr2e.vehicle-chase", (context) => {
       const { describe, it, assert, before, after } = context;
@@ -19568,7 +19568,7 @@ function stubWorldSettings(keys) {
       });
     }, { displayName: "SR2E: shapeshifters" });
 
-    // Rigger 2 sensors and electronic warfare (docs/PLAN-vehicles-phase2.md Part 4a).
+    // Rigger 2 sensors and electronic warfare (docs/archive/plans/PLAN-vehicles-phase2.md Part 4a).
     quench.registerBatch("sr2e.sensors", (context) => {
       const { describe, it, assert, before, after } = context;
       const made = [], scenes = [], combats = [], t0 = Date.now();

@@ -1,5 +1,5 @@
 /**
- * Rigger 2 remote-control networks (R2 p.62–67; docs/PLAN-vehicles-phase2.md Part 5.0 / 5a). Under the Rigger 2 ruleset only.
+ * Rigger 2 remote-control networks (R2 p.62–67; docs/archive/plans/PLAN-vehicles-phase2.md Part 5.0 / 5a). Under the Rigger 2 ruleset only.
  *   - A network = a deck item (rule `rc-deck`) + its record `flags.sr2e.rcNet = { rev, operator, connection: { state, gen },
  *     subscribers: [vehicleUuid], affiliated: { <vKey>: { since, hardwired } }, primary, standingOrders, … }`.
  *   - ONE control truth: an affiliated, reachable vehicle of a CONNECTED network is controlled by that network's operator

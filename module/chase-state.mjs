@@ -1,5 +1,5 @@
 /**
- * Read-only lookups over Rigger 2 chases (docs/PLAN-vehicles-phase2.md 3.0). Kept apart from chase.mjs so
+ * Read-only lookups over Rigger 2 chases (docs/archive/plans/PLAN-vehicles-phase2.md 3.0). Kept apart from chase.mjs so
  * vehicle-play.mjs and actor.mjs can read chase state without an import cycle. Writes live in chase.mjs (GM only).
  */
 import * as RCN from "./rc-net.mjs";

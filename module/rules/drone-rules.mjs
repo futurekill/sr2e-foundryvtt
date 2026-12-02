@@ -1,5 +1,5 @@
 /**
- * Rigger 2 remote-control networks, drones and robots (R2 p.62–67; docs/PLAN-vehicles-phase2.md Part 5a). Pure: no
+ * Rigger 2 remote-control networks, drones and robots (R2 p.62–67; docs/archive/plans/PLAN-vehicles-phase2.md Part 5a). Pure: no
  * Foundry. The records and ops that use these live in module/rc-net.mjs.
  */
 
@@ -91,7 +91,7 @@ export function rcRuleOf(item) {
   return RC_ITEM_SOURCES[item?._stats?.compendiumSource ?? item?.flags?.core?.sourceId ?? ""] ?? "";
 }
 
-/* ── The security rigger (Rigger 2 p.77–80; docs/PLAN-vehicles-phase2.md 5d) ─────────────────────────────────────── */
+/* ── The security rigger (Rigger 2 p.77–80; docs/archive/plans/PLAN-vehicles-phase2.md 5d) ─────────────────────────────────────── */
 
 /** Vigilance Code Criteria Table (p.79): the successes an access step needs. */
 export const VIGILANCE = { blue: 1, green: 2, amber: 3, red: 4 };

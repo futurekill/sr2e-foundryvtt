@@ -1,5 +1,5 @@
 /**
- * Edges and Flaws with automated effects (Rigger 2 p.14–16; docs/PLAN-vehicles-phase2.md 2b.0, 2b.3).
+ * Edges and Flaws with automated effects (Rigger 2 p.14–16; docs/archive/plans/PLAN-vehicles-phase2.md 2b.0, 2b.3).
  * Pure: no Foundry. Identity is the quality's `rule` field, then its known compendium source; never its name.
  */
 export const QUALITY_RULES = ["vehicle-empathy", "simsense-vertigo", "sensitive-neural-structure", "spike-resistance",

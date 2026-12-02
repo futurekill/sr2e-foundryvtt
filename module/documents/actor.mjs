@@ -359,7 +359,7 @@ export function cleanSpellDefinition(src) {
 
 /**
  * A core vehicle-combat path called under Rigger 2 without an explicit ruleset (a sheet button, a macro): refused,
- * naming the Rigger 2 action that replaces it (docs/PLAN-vehicles-phase2.md 3a.8). A core card passes "core".
+ * naming the Rigger 2 action that replaces it (docs/archive/plans/PLAN-vehicles-phase2.md 3a.8). A core card passes "core".
  */
 /** The vehicle ruleset of the card a resistance resolves: its stamp, else core for an old card, else the setting. */
 function cardRuleset(options) {
@@ -509,7 +509,7 @@ export class SR2EActor extends Actor {
   }
 
   /**
-   * The rigger TN modifiers as [label, n] (Rigger 2 p.15–16; docs/PLAN-vehicles-phase2.md 2b.2–2b.3). `ctx` is the
+   * The rigger TN modifiers as [label, n] (Rigger 2 p.15–16; docs/archive/plans/PLAN-vehicles-phase2.md 2b.2–2b.3). `ctx` is the
    * test's tnContext: kind "matrix", key (skill), smartlink (an attack through one), electronic (a Driving Test by
    * datajack or rig).
    */
@@ -556,7 +556,7 @@ export class SR2EActor extends Actor {
     const droppedPools = threatMode && [...Object.values(options.poolDice ?? {}), ...Object.values(options.paidPoolDice ?? {})]
       .some(n => Number(n) > 0);
     if (threatMode) options = { ...options, poolDice: {}, paidPoolDice: {} };
-    // A staged round change is refreshing this actor's pools: a spend now would be wiped (docs/PLAN-vehicles-phase2.md 3.0).
+    // A staged round change is refreshing this actor's pools: a spend now would be wiped (docs/archive/plans/PLAN-vehicles-phase2.md 3.0).
     if (Object.values(options.poolDice ?? {}).some(n => n > 0) && poolsLocked(this)) {
       ui.notifications.warn("SR2E | The Combat Turn is changing — try again in a moment.");
       return null;
@@ -765,7 +765,7 @@ export class SR2EActor extends Actor {
    * does NOT (it is not in dicePools). Committed Spell Defense releases when the
    * Magic Pool refreshes (p.132). Only touches pools this actor type actually
    * has, and only writes when something changed (so it never forces a re-render).
-   * With `receipt` (a staged round change, docs/PLAN-vehicles-phase2.md 3.0 step 5) the refresh happens at most once
+   * With `receipt` (a staged round change, docs/archive/plans/PLAN-vehicles-phase2.md 3.0 step 5) the refresh happens at most once
    * per receipt: it is written in the same update as the pools (and on each focus with its reset), and a document
    * already carrying it is skipped, so a resumed round change never restores dice spent after the first refresh.
    * @param {{receipt?: string}} [o]
@@ -1182,7 +1182,7 @@ export class SR2EActor extends Actor {
 
     // Rigger 2 p.44 (Combat Turn step 5): a character DRIVING a vehicle in a chase without being jacked in rolls
     // natural Reaction + 1D6 — no wired or boosted reflexes, adept powers or magic — less the vehicle's damage
-    // Initiative modifier. A jacked-in rigger keeps the VCR's (below). (docs/PLAN-vehicles-phase2.md 3a.2)
+    // Initiative modifier. A jacked-in rigger keeps the VCR's (below). (docs/archive/plans/PLAN-vehicles-phase2.md 3a.2)
     const driving = isRigger2() && (this.type === "character" || this.type === "npc") ? drivenEntry(this.uuid) : null;
     const jacked = !!(system.rigging && (system.vehicleControlRig ?? 0) > 0);
     const drivenMod = driving ? (fromUuidSync(driving.entry.uuid)?.system?.damageInitMod ?? 0) : 0;

@@ -1,6 +1,6 @@
 import { qualityEffects } from "./rules/vehicle-design.mjs";
 /**
- * Is the world on the Rigger 2 vehicle ruleset (docs/PLAN-vehicles-phase2.md Part 2)? Its own tiny module, like
+ * Is the world on the Rigger 2 vehicle ruleset (docs/archive/plans/PLAN-vehicles-phase2.md Part 2)? Its own tiny module, like
  * vr2-mode.mjs: data models read it. try/catch: data prep can run before settings are registered.
  */
 export function isRigger2() {
@@ -8,7 +8,7 @@ export function isRigger2() {
 }
 
 /**
- * Rigger 2's optional advanced rules (p.81–90; docs/PLAN-vehicles-phase2.md Part 6): each has its own world setting,
+ * Rigger 2's optional advanced rules (p.81–90; docs/archive/plans/PLAN-vehicles-phase2.md Part 6): each has its own world setting,
  * read here and false unless the world is on Rigger 2. Every mutation handler re-checks its own gate.
  */
 export const R2_OPTIONS = {

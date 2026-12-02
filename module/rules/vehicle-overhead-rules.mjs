@@ -1,5 +1,5 @@
 /**
- * Maintenance overhead and mechanic labour (Rigger 2 p.18–19; docs/PLAN-vehicles-phase2.md 2b.5). Pure: no Foundry.
+ * Maintenance overhead and mechanic labour (Rigger 2 p.18–19; docs/archive/plans/PLAN-vehicles-phase2.md 2b.5). Pure: no Foundry.
  */
 
 /** Monthly overhead: 1% of the cost value (rounded up) + 10 × the Stress Points of the past month (p.18). */
@@ -80,7 +80,7 @@ export function stressPatch({ before = 0, after = 0, counter = 0 }) {
   return { "system.stress": after, "flags.sr2e.overhead.stress": Math.max(0, Number(counter) || 0) + Math.max(0, after - before) };
 }
 
-/* ── Optempo (R2 p.83–84; docs/PLAN-vehicles-phase2.md 6a.2) ─────────────────────────────────────────────────── */
+/* ── Optempo (R2 p.83–84; docs/archive/plans/PLAN-vehicles-phase2.md 6a.2) ─────────────────────────────────────────────────── */
 
 /** Per-km optempo rate (p.83): (list price + modifications at Vehicle List / Customization values) ÷ 20,000, nearest tenth. */
 export const optempoRate = (value) => Math.round((Math.max(0, Number(value) || 0) / 20000) * 10) / 10;

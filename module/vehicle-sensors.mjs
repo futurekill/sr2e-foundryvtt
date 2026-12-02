@@ -1,5 +1,5 @@
 /**
- * Rigger 2 sensors and electronic warfare, Part 4a (docs/PLAN-vehicles-phase2.md 4.0, 4a.1–4a.5). Rigger 2 ruleset only.
+ * Rigger 2 sensors and electronic warfare, Part 4a (docs/archive/plans/PLAN-vehicles-phase2.md 4.0, 4a.1–4a.5). Rigger 2 ruleset only.
  *
  *   - Transmitters: a vehicle's working devices (Sensors, ECM, ECCM, ED, ECD vehicle mods; RC decks/radios flagged by
  *     rule) identified by item id, plus `builtin-sensor` for stock sensors with no working Sensors item (`transmitterOf`).

@@ -5039,7 +5039,7 @@ export function vr2HackingPool(intelligence, mpcp) {
 }
 
 /**
- * Task Pool (Rigger 2 p.16; Shadowtech pp.23, 49; docs/PLAN-vehicles-phase2.md 5a.0): an encephalon of Level 2 / 3 / 4
+ * Task Pool (Rigger 2 p.16; Shadowtech pp.23, 49; docs/archive/plans/PLAN-vehicles-phase2.md 5a.0): an encephalon of Level 2 / 3 / 4
  * gives 1 / 2 / 3 dice, a cerebral booster of Level 2 gives 1; the two ADD (user ruling R5-4).
  */
 export function taskPoolDice({ encephalon = 0, cerebralBooster = 0 } = {}) {

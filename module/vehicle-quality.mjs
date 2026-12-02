@@ -1,5 +1,5 @@
 /**
- * Prototype Model / Used Vehicle hidden Stress (R2 p.84; docs/PLAN-vehicles-phase2.md 6a.3). 1D6 hidden Stress Points
+ * Prototype Model / Used Vehicle hidden Stress (R2 p.84; docs/archive/plans/PLAN-vehicles-phase2.md 6a.3). 1D6 hidden Stress Points
  * rolled ONCE by the GM into GM-only storage (the world setting `r2HiddenStress`, keyed by vehicle uuid — never an
  * actor flag); the vehicle carries only a creation receipt (`flags.sr2e.hiddenStressRolled`). Every read–modify–write
  * of the store runs in ONE world-wide queue `hidden-stress`. A reveal is a recoverable transaction: (1) record

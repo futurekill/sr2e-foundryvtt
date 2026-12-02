@@ -1,5 +1,5 @@
 /**
- * Rigger 2 advanced options, Part 6b (docs/PLAN-vehicles-phase2.md 6b; R2 p.87–90). Pure: no Foundry.
+ * Rigger 2 advanced options, Part 6b (docs/archive/plans/PLAN-vehicles-phase2.md 6b; R2 p.87–90). Pure: no Foundry.
  */
 
 /** Footprint (p.87): the transmitter kinds whose Flux counts — radios, remote-control decks, sensors, ECM. */

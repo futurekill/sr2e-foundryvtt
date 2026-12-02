@@ -685,7 +685,7 @@ async function promptWeaponAttackOptions(actor, weapon, skillCap = Infinity, bas
         <select id="sr2e-relspeed" name="relSpeed">${[[0, "≤ yours (0)"], [2, "up to 2× (+2)"], [4, "2–3× (+4)"], [6, "> 3× (+6)"]].map(([v, l]) =>
           `<option value="${v}" ${v === speedAuto(rideDefault) ? "selected" : ""}>${l}</option>`).join("")}</select>
       </div>` : "";
-  // Rigger 2 gunnery (docs/PLAN-vehicles-phase2.md 4b.1–4b.3): the mode and the p.57/p.58 rows the core dialog lacks.
+  // Rigger 2 gunnery (docs/archive/plans/PLAN-vehicles-phase2.md 4b.1–4b.3): the mode and the p.57/p.58 rows the core dialog lacks.
   // The roll re-validates everything (a sensor attack needs a live lock); this only collects choices.
   const r2On = isRigger2() && isRanged;   // blast ordnance too: every core missile and rocket is a blast weapon
   const r2Default = r2On ? defaultGunneryMode({ mounted: weapon.parent?.type === "vehicle", aboard: !!rideDefault,

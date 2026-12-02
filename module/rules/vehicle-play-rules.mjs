@@ -1,5 +1,5 @@
 /**
- * Vehicle rules in play, core rulebook (docs/PLAN-vehicles-phase2.md Part 1). Pure: no Foundry.
+ * Vehicle rules in play, core rulebook (docs/archive/plans/PLAN-vehicles-phase2.md Part 1). Pure: no Foundry.
  * Pages: SR2 core p.85 (Control Pool), p.104–109 (vehicles and combat), p.183 (Vehicle Operation Table).
  */
 

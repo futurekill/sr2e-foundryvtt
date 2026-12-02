@@ -230,7 +230,7 @@ class SR2EBaseActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     actions: {
       editImage: SHARED_ACTIONS.editImage,
       exportJson: SHARED_ACTIONS.exportJson,
-      // Rigger 2 indirect fire (docs/PLAN-vehicles-phase2.md 4b.5): the spotter's Indirect Fire Test.
+      // Rigger 2 indirect fire (docs/archive/plans/PLAN-vehicles-phase2.md 4b.5): the spotter's Indirect Fire Test.
       r2IndirectFire: async function () { (await import("../vehicle-indirect.mjs")).promptIndirectFire(this.document); },
       healClock: SHARED_ACTIONS.healClock,
       permDamage: SHARED_ACTIONS.permDamage,
@@ -2138,7 +2138,7 @@ export class SR2EVehicleSheet extends SR2EBaseActorSheet {
         if (ok) (await import("../vehicle-customize.mjs")).removeCustomization(this.document, item);
       },
       addItem: onAddItem,
-      // Rigger 2 standard operations (docs/PLAN-vehicles-phase2.md Part 2a).
+      // Rigger 2 standard operations (docs/archive/plans/PLAN-vehicles-phase2.md Part 2a).
       r2Drive: async function () { const vp = await import("../vehicle-play.mjs"); return vp.rollDrivingTest(null, this.document, await vp.promptDrivingTest(null, this.document)); },
       r2Sensors: async function () { (await import("../apps/sensor-panel.mjs")).SensorPanel.open(this.document); },
       // Special operations (5c, R2 p.33–36).

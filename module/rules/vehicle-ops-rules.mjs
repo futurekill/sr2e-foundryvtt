@@ -1,5 +1,5 @@
 /**
- * Rigger 2 special vehicle operations (R2 p.33–36; docs/PLAN-vehicles-phase2.md 5c). Pure: no Foundry.
+ * Rigger 2 special vehicle operations (R2 p.33–36; docs/archive/plans/PLAN-vehicles-phase2.md 5c). Pure: no Foundry.
  * Read from the page renders (2026-11-16).
  */
 

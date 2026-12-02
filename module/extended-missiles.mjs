@@ -1,5 +1,5 @@
 /**
- * Extended-range missiles (Rigger 2 p.89; docs/PLAN-vehicles-phase2.md 6b.3, optional `r2ExtendedMissiles`).
+ * Extended-range missiles (Rigger 2 p.89; docs/archive/plans/PLAN-vehicles-phase2.md 6b.3, optional `r2ExtendedMissiles`).
  *
  * A guided missile launched at a target more than 2 km away (ruling 2026-12-02: the launch distance decides, the system
  * has no missile-range field) flies as a chase participant whose one goal is to close and collide: Handling 4,

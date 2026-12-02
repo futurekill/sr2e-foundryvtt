@@ -1,5 +1,5 @@
 /**
- * Rigger 2 vehicle gunnery (R2 p.56–61; docs/PLAN-vehicles-phase2.md Part 4b). Pure: no Foundry. Every table here was
+ * Rigger 2 vehicle gunnery (R2 p.56–61; docs/archive/plans/PLAN-vehicles-phase2.md Part 4b). Pure: no Foundry. Every table here was
  * read from 300-dpi renders of the printed pages.
  */
 

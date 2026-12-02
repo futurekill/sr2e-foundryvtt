@@ -1,5 +1,5 @@
 /**
- * The robotic Learning Pool (Rigger 2 p.67; docs/PLAN-vehicles-phase2.md 5a.4). A vehicle's pool (`learningPoolDice`)
+ * The robotic Learning Pool (Rigger 2 p.67; docs/archive/plans/PLAN-vehicles-phase2.md 5a.4). A vehicle's pool (`learningPoolDice`)
  * augments its OWN tests the way Combat/Control/Task Pool augment a character's; never while a rigger is jumped into
  * it (then it's the rigger's test). It refreshes at the start of each Combat Turn and of each phase the vehicle acts.
  *   - The refresh key is PERSISTED: `flags.sr2e.learningKey = <combatId>:<round>:<phaseSeq>`, advanced by the active GM

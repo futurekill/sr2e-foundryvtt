@@ -1,6 +1,6 @@
 /**
  * Rigger 2 optempo (R2 p.83–84, optional `r2Optempo` = off / replace / split / frequent / mileage;
- * docs/PLAN-vehicles-phase2.md 6a.2).
+ * docs/archive/plans/PLAN-vehicles-phase2.md 6a.2).
  *   - An ADVENTURE is a GM record (world setting `vehicleAdventures`). Closing it (the GM enters each billed vehicle's
  *     km) decides each vehicle's optempo ONCE (immutable): its charge `flags.sr2e.optempo.<advId> = { amount, payer, tx,
  *     month, state: due|paid }` and the vehicle-month record `flags.sr2e.overhead.optempoMonths.<m> = { mode, adventures,

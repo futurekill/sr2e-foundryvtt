@@ -1,4 +1,4 @@
-// Rigger 2 standard vehicle operations (docs/PLAN-vehicles-phase2.md Part 2a).
+// Rigger 2 standard vehicle operations (docs/archive/plans/PLAN-vehicles-phase2.md Part 2a).
 import { describe, it, expect } from "vitest";
 import { drivingTN, stressDice, ruleOfOne, drivingStressOutcome, r2Speed, overhaul, repairQuote, repairHours,
   engineFailureStress, permanentStress, rigBonuses, vcrPerCircle, isVehicleSkillName } from "../module/rules/vehicle-r2-rules.mjs";

@@ -1,5 +1,5 @@
 /**
- * Rigger 2 sensors, Flux and range, ECM/ECCM, ED/ECD (R2 p.27–32, p.58; docs/PLAN-vehicles-phase2.md Part 4a).
+ * Rigger 2 sensors, Flux and range, ECM/ECCM, ED/ECD (R2 p.27–32, p.58; docs/archive/plans/PLAN-vehicles-phase2.md Part 4a).
  * Pure: no Foundry globals. Every table was re-read from 200-dpi renders of the page cited.
  */
 import { successesAtTN } from "./sr2e-rules.mjs";
