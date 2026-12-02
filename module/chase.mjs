@@ -1245,3 +1245,16 @@ export async function missileHideTest(combat, vehicle, shooterUuid) {
   // A pilot-only drone rolls its own test (5.0 droneCtx), as in the chase.
   return { actor: e && pilotOnly(e) ? vehicle : actor, dice: sk.dice, tn: Math.max(2, t.tn + extra.reduce((n, [, v]) => n + v, 0)), parts: [...t.parts, ...extra] };
 }
+
+/**
+ * Run `fn` inside this combat's chase queue with whether the extended-range missile of `launchId` has a Ram in flight
+ * (6b.3; 6b-2 r3 #1): a lock-break attempt is admitted here, so it and the missile's Ram admission never interleave.
+ */
+export function withMissileRam(combatId, launchId, fn) {
+  return cq(combatId, () => {
+    const ch = chaseOf(combatOf(combatId));
+    const eid = Object.keys(ch?.entries ?? {}).find(k => ch.entries[k]?.missile?.launchId === launchId);
+    const busy = !!eid && Object.values(ch.actions ?? {}).some(a => a.eid === eid && a.kind === "ram" && !TERMINAL.has(a.state));
+    return fn(busy);
+  });
+}

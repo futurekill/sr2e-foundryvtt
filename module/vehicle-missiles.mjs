@@ -103,6 +103,9 @@ export function registerMissiles() {
         return launchesOf(holder)[launchId];
       }
       if (l.state !== "launched") throw new Error(`this missile is ${l.state}`);
+      // An extended-range missile strikes through the chase; an owed decision comes first (6b.3; 6b-2 r3 #2).
+      if (l.extended) throw new Error("this missile flies as an extended-range missile: it strikes when its Ram lands (Rigger 2 p.89)");
+      if (l.extendCheck === "pending" && r2Option("r2ExtendedMissiles")) throw new Error("whether this missile flies extended-range is still being decided: try again shortly");
       // Breaking the lock (R2 p.88; 6b.2): an admitted attempt settles first; a broken lock means the missile misses.
       const lc = game.combats.get(l.combatId);
       if (r2Option("r2BreakLock") && Object.values(lc?.getFlag("sr2e", "lockBreaks")?.[launchId] ?? {}).some(b => b.state === "reserved"))
@@ -217,7 +220,10 @@ export function registerMissiles() {
     const test = await (await import("./chase.mjs")).missileHideTest(combat, target, l0.sourceVehicleUuid || holderUuid);
     if (!user.isGM && !test.actor?.testUserPermission(user, "OWNER")) throw new Error("only the targeted vehicle's controller hides from the missile");
     // Round queue, then the holder's queue that missileArm uses (code review 6b r7): admission and arming never interleave.
-    return enqueueAttack(`round:${combat.id}`, () => hq(holderUuid, async () => {
+    // Round → chase → holder: a reservation never lands while the missile's Ram is in flight (6b-2 r3 #1).
+    const { withMissileRam } = await import("./chase.mjs");
+    return enqueueAttack(`round:${combat.id}`, () => withMissileRam(combat.id, launchId, (ramming) => hq(holderUuid, async () => {
+      if (ramming) throw new Error("the missile is already ramming: too late to hide from it (Rigger 2 p.88)");
       // An extended-range missile may be shaken off in any Turn of its flight (p.88–89); a Phase 0 one only before it strikes.
       if (combat.getFlag("sr2e", "roundTransition") || (!l0.extended && combat.round !== l0.round)) throw new Error("the missile is striking: too late to break its lock (Rigger 2 p.88)");
       const l = launchesOf(holder)[launchId];
@@ -245,7 +251,7 @@ export function registerMissiles() {
         <div class="sr2e-karma-actions"><button type="button" class="sr2e-resist-btn sr2e-missile-break-void" title="GM: nobody will roll this attempt — let the missile strike">✖ Void</button></div>`,
         { sr2e: { missileBreakReserved: { holderUuid, launchId, n } } });
       return { n, ...b, parts: test.parts };
-    }));
+    })));
   });
   gmOp("missileBreakRoll", async ({ holderUuid, launchId, n, messageId }, user) => {
     if (!r2Option("r2BreakLock")) throw new Error("breaking a missile's lock is an optional rule (Rigger 2 p.88)");

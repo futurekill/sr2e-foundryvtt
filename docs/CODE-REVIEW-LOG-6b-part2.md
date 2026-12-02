@@ -69,3 +69,17 @@ VERDICT: REVISE
 - #3: removal finds the missile by the launch id (the actor's id) and its chase entry by that actor, so a pending extension's pieces are removed too.
 - #8: the network index lets a home entry marked `returned` beat the taker's stale `taken` entry, and the owner's command ops (order, group order, program run, jump) act only on drones the index assigns to their deck — no dual control in the window between the two saves.
 Quench r2-advanced + vehicle-chase + sensors 92/92; Vitest 1930.
+
+## Round 3 — Codex (gpt-6-sol, medium, delta only), 2026-12-02
+
+Round 2 **#1 remains open; #2 is incomplete. #3 and #8 are fixed** by this diff.
+
+- [module/vehicle-missiles.mjs:543](/Users/jcandalino/Code/foundryvtt/shadowrun/sr2e-foundryvtt/module/vehicle-missiles.mjs:543) — **#1:** A Ram can begin before Hide is reserved. If Hide is reserved while the Ram roll is in flight, the strike voids that reservation and applies damage before Hide settles. **Fix:** Defer the strike whenever a Hide is reserved, then resume it after that attempt settles.
+
+- [module/vehicle-missiles.mjs:105](/Users/jcandalino/Code/foundryvtt/shadowrun/sr2e-foundryvtt/module/vehicle-missiles.mjs:105) — **#2:** If extension admission fails, an authorized gunner can still call `missileArm` while `extendCheck` is `pending` and roll an immediate Phase 0 attack beyond 2 km; recovery can subsequently create the extended missile. **Fix:** Reject Phase 0 arming until the extension decision is complete and says the launch is not extended.
+
+VERDICT: REVISE
+### Claude's response
+- #1: closed by mutual exclusion rather than deferral. A lock-break attempt is admitted under round → chase → holder (`withMissileRam`) and refused while the missile has a Ram in flight; a Ram is refused while an attempt is reserved (chase begin). Both checks run under the chase queue, so neither can land while the other is pending; the strike's void of a reserved attempt is now unreachable except by GM-forced states.
+- #2: `missileArm` refuses an extended launch and a launch whose extension decision is still owed (option on).
+Quench r2-advanced + vehicle-chase + sensors 92/92.
