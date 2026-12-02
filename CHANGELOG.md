@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### Added — Rigger 2 advanced options, Part 6b continued (R2 p.88–90; docs/PLAN-vehicles-phase2.md)
+- **Partial MIJI** (setting "Rigger 2: partial MIJI", p.90): when another network's deck is out of your device's
+  range but some of its drones are in range, you can still intercept it and run meaconing, intrusion or jamming. Only
+  the drones in range are affected: their own tests take the degradation, a channel filled to 10 is lost for them
+  alone (meaconing or intrusion then lets you command those drones), and a rigger jumped into one of them can be
+  dumped. The owner's deck panel lists each partial operation with **Regenerate** and **Reconnect**. A drone that
+  leaves your range is free of it.
+
+### Changed
+- MIJI now needs the target deck within your device's range (p.69, p.90: a network "is susceptible to MIJI only
+  when its remote control deck is within the range of the intruder's electronic device"); an unknown distance still
+  counts as in range.
+
 ## 0.175.0 — 2026-12-02
 
 ### Added — Rigger 2 advanced options, Part 6b (R2 p.87–90; docs/PLAN-vehicles-phase2.md)

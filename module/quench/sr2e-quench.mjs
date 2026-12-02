@@ -20725,6 +20725,69 @@ function stubWorldSettings(keys) {
         });
       });
 
+      describe("Partial MIJI (Part 6b.7, R2 p.90)", function () {
+        it("their deck out of range: intercept and MIJI reach only the drones in range; a filled channel is lost (and captured) for those drones alone; a drone leaving range is free", async function () {
+          this.timeout(60000);
+          const RCN = await import("../rc-net.mjs"), EWX = await import("../ew.mjs");
+          const sk = [{ name: "Electronics", type: "skill", system: { rating: 5, category: "active", concentration: { name: "Control Systems", rating: 6 } } }];
+          const A = await Actor.create({ name: "Quench Partial Owner", type: "character" }); made.push(A);
+          const B = await Actor.create({ name: "Quench Partial Intruder", type: "character" }); made.push(B);
+          await A.createEmbeddedDocuments("Item", sk); await B.createEmbeddedDocuments("Item", sk);
+          const [dA] = await A.createEmbeddedDocuments("Item", [{ name: "Quench Partial Deck", type: "gear", system: { rating: 2 }, flags: { sr2e: { rule: "rc-deck" } } }]);
+          const mB = await B.createEmbeddedDocuments("Item", [{ name: "Quench Partial Intruder Deck", type: "gear", system: { rating: 2 }, flags: { sr2e: { rule: "rc-deck" } } },
+            { name: "Quench Partial PE", type: "gear", system: { rating: 3 }, flags: { sr2e: { rule: "protocol-emulation" } } }]);
+          const dB = mB.find(i => i.flags.sr2e.rule === "rc-deck");
+          const near = await mk("Quench Partial Near", { vehicleType: "drone", pilot: 2 }), far = await mk("Quench Partial Far", { vehicleType: "drone", pilot: 2 });
+          for (const v of [near, far]) { await call("rcSubscribe", { deckUuid: dA.uuid, vehicleUuid: v.uuid, on: true }); await call("rcAffiliate", { deckUuid: dA.uuid, vehicleUuid: v.uuid, on: true }); }
+          await call("rcConnect", { deckUuid: dA.uuid, operatorUuid: A.uuid });
+          await call("rcConnect", { deckUuid: dB.uuid, operatorUuid: B.uuid });
+          const viewed = game.scenes.viewed;
+          const scene = await Scene.create({ name: "Quench Partial", width: 20000, height: 1200, grid: { size: 100, distance: 100, units: "m" } });
+          // The intruder and the near drone together; the owner and the far drone ~19 km away (deck Flux 2: 2 km).
+          await scene.createEmbeddedDocuments("Token", [[B, 100], [near, 200], [A, 19000], [far, 19100]].map(([a, x]) => ({ actorId: a.id, actorLink: true, x, y: 100, name: a.name })));
+          await scene.view();
+          const orig = CONFIG.Dice.randomUniform; CONFIG.Dice.randomUniform = () => 0.2;   // every die a 5
+          const roll = (actor, kind, dice, tn, extra = {}) => actor.rollSuccessTest(dice, tn, { label: `Quench ${kind}`, flags: { sr2e: { ew: { kind, ...extra } } } }).then(r => r.testMessageId);
+          const intercept = () => roll(B, "intercept", 2, 5, { freqGen: 0, target: dA.uuid, named: ["command", "system"] })
+            .then(id => call("ewIntercept", { intruderDeckUuid: dB.uuid, targetDeckUuid: dA.uuid, messageId: id }));
+          const miji = async () => {
+            const { aid, tns } = await call("ewMijiStart", { op: "meaconing", intruderDeckUuid: dB.uuid, targetDeckUuid: dA.uuid, channel: "command" });
+            await call("ewMijiRoll", { targetDeckUuid: dA.uuid, aid, side: "intruder", messageId: await roll(B, "miji", RCN.netOf(dA).ew[aid].intruderFlux, tns.intruder, { aid, side: "intruder" }) });
+            await call("ewMijiResolve", { targetDeckUuid: dA.uuid, aid });
+            return aid;
+          };
+          try {
+            let err = null; try { await intercept(); } catch (e) { err = e.message; }
+            assert.match(err ?? "", /out of range/, "off: an out-of-range network can't be intercepted");
+            ON.add("r2PartialMiji");
+            await intercept();
+            const aid = await miji();
+            const p = RCN.netOf(dA).partial[aid];
+            assert.deepEqual(p.drones, [RCN.vKey(near.uuid)], "only the drone in range");
+            assert.isAbove(EWX.droneTestMod(near), 0, "the near drone's own tests are degraded");
+            assert.equal(EWX.droneTestMod(far), 0, "the far drone feels nothing");
+            assert.equal(EWX.channelBoxesOf(RCN.netOf(dA), "command"), 0, "the network's own monitor is untouched");
+            // Take the near drone's command channel to 10: lost for it alone, and it's the intruder's.
+            await dA.update({ [`flags.sr2e.rcNet.partial.${aid}.boxes`]: 9 });
+            await miji();
+            assert.ok(RCN.lostFor(RCN.netOf(dA), RCN.vKey(near.uuid), "command"), "the near drone's command carrier is lost");
+            assert.notOk(RCN.lostFor(RCN.netOf(dA), RCN.vKey(far.uuid), "command"), "not the far drone's");
+            assert.ok(EWX.commandAuthority(dB, dA, B, RCN.vKey(near.uuid)), "the intruder commands the near drone");
+            assert.isNull(EWX.commandAuthority(dB, dA, B, RCN.vKey(far.uuid)), "not the far one");
+            // The near drone leaves the intruder's range: free.
+            await scene.tokens.find(t => t.actorId === near.id).delete();
+            await scene.createEmbeddedDocuments("Token", [{ actorId: near.id, actorLink: true, x: 19200, y: 100, name: near.name }]);
+            await RCN.rangeSweep(near);
+            assert.equal(EWX.droneTestMod(near), 0, "out of range: free of the MIJI");
+            assert.notOk(RCN.lostFor(RCN.netOf(dA), RCN.vKey(near.uuid), "command"), "and its carrier is back");
+          } finally {
+            CONFIG.Dice.randomUniform = orig; ON.delete("r2PartialMiji");
+            if (viewed && viewed !== scene) await viewed.view();
+            await scene.delete();
+          }
+        });
+      });
+
       describe("The security rigger (Part 5d-1, R2 p.77–80)", function () {
         it("a CCSS: assuming the body is Karma Pool only; Control a Room within the limits returns the pools; hardwired against EW", async function () {
           this.timeout(30000);

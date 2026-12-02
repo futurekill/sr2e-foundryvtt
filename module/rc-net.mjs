@@ -12,7 +12,7 @@ import { gmOp, gmCall, followId } from "./vehicle-play.mjs";
 import { enqueueAttack, setPhaseOwner } from "./engagement.mjs";
 import { isRigger2, r2Option } from "./vehicle-mode.mjs";
 import { preprogramCost, preprogramTnRefusal } from "./rules/vehicle-advanced-rules.mjs";
-import { carrierLostOf, backupRefusal } from "./rules/ew-rules.mjs";
+import { carrierLostOf, backupRefusal, droneCarrierLost } from "./rules/ew-rules.mjs";
 import { rcRuleOf, deckLimits, networkCapable, droneMode, poolBalance, ccssMode, ccssComponentRefusal } from "./rules/drone-rules.mjs";
 import { baseFlux, fluxRange } from "./rules/vehicle-sensor-rules.mjs";
 
@@ -274,7 +274,9 @@ const combatNow = () => { const c = game.combat; return c?.started ? { combatId:
 export async function rangeSweep(actor) {
   if (!game.users.activeGM?.isSelf || !isRigger2() || !actor) return;
   const decks = rcIndex().decks.filter(d => deckActor(d) === actor || (serverOf(d) && deckActor(serverOf(d)) === actor)
-    || Object.values(netOf(d)?.affiliated ?? {}).some(a => a.uuid === actor.uuid));
+    || Object.values(netOf(d)?.affiliated ?? {}).some(a => a.uuid === actor.uuid)
+    // a partial MIJI's intruder moved (R2 p.90; 6b.7)
+    || Object.values(netOf(d)?.partial ?? {}).some(p => p?.state === "live" && txActor(fromUuidSync(p.attackerKey ?? "")) === actor));
   for (const deck of decks) await rcQueue(async () => {
     const net = freshNet(deck), out = {};
     // A CRD out of its server's range loses the network (R2 p.90): every drone out of reach, a jumped-in rigger dumped.
@@ -283,10 +285,29 @@ export async function rangeSweep(actor) {
       const v = fromUuidSync(a.uuid);
       if (v && (lost || !(await reachable(deck, v)))) out[k] = true;
     }
+    // Partial MIJI (R2 p.90; 6b.7): "if a drone leaves the intruding device's range, it is free from the effects of MIJI";
+    // an operation with no drones left ends.
+    let partialChanged = false;
+    if (r2Option("r2PartialMiji")) for (const [aid, p] of Object.entries(net.partial ?? {})) {
+      if (p?.state !== "live") continue;
+      const from = txActor(fromUuidSync(p.attackerKey ?? ""));
+      const keep = [];
+      for (const vk of p.drones ?? []) {
+        const v = fromUuidSync(net.affiliated?.[vk]?.uuid ?? "");
+        if (!v || !from) continue;
+        const d = (await import("./vehicle-sensors.mjs")).distanceBetween(from, v);
+        if (d == null || p.range == null || d <= p.range) keep.push(vk);
+      }
+      if (keep.length === (p.drones ?? []).length) continue;
+      partialChanged = true;
+      p.drones = keep;
+      for (const phys of Object.keys(p.filled ?? {})) p.filled[phys] = p.filled[phys].filter(vk => keep.includes(vk));
+      if (!keep.length) { p.state = "ended"; if (net.bogus) delete net.bogus[aid]; }
+    }
     const op = lost && net.primary && net.operator ? fromUuidSync(net.operator) : null;
     // A server that is gone ends the CRD's network outright (code review 6b r2 #4): nothing left to transmit through.
     const gone = lost && !serverOf(deck) && net.connection?.state === "connected";
-    if (JSON.stringify(out) === JSON.stringify(net.unreachable ?? {}) && !op && !gone) return;
+    if (JSON.stringify(out) === JSON.stringify(net.unreachable ?? {}) && !op && !gone && !partialChanged) return;
     net.unreachable = out;
     if (gone) net.connection = { state: "disconnected", gen: num(net.connection.gen) + 1 };
     let eid = null;
@@ -480,7 +501,7 @@ export function registerRcNet() {
     if (v?.type !== "vehicle") throw new Error("not a vehicle");
     const net = freshNet(deck), k = vKey(v.uuid);
     if (net.connection?.state !== "connected" || !net.operator) throw new Error("connect the deck first");
-    if (carrierLostOf(net, "simsense", backupOf(net))) throw new Error("the simsense carrier is lost: reconnect it first (Rigger 2 p.72)");
+    if (lostFor(net, k, "simsense")) throw new Error("the simsense carrier is lost: reconnect it first (Rigger 2 p.72)");
     if (!net.affiliated[k]) throw new Error("affiliate the drone first");
     if (!(await reachable(deck, v))) throw new Error(`${v.name} is out of the deck's range (Rigger 2 p.64)`);
     const op = fromUuidSync(net.operator);
@@ -498,7 +519,7 @@ export function registerRcNet() {
     if (v?.type !== "vehicle") throw new Error("not a vehicle");
     const net = freshNet(deck), k = vKey(v.uuid);
     if (net.connection?.state !== "connected" || !net.affiliated[k]) throw new Error("the drone must be affiliated with a connected network");
-    if (carrierLostOf(net, "command", backupOf(net))) throw new Error("the command carrier is lost: the drones keep their last orders until you reconnect (Rigger 2 p.71–72)");
+    if (lostFor(net, k, "command")) throw new Error(LOST_CMD(v.name));
     if (net.primary === k) throw new Error("you're jumped into it: the primary needs no command (Rigger 2 p.65)");
     if (!(await reachable(deck, v))) throw new Error(`${v.name} is out of the deck's range: it acts on its last order or holds (Rigger 2 p.64)`);
     const msg = game.messages.get(messageId), test = msg?.flags?.sr2e?.test, cmd = msg?.flags?.sr2e?.rcCommand;
@@ -581,10 +602,12 @@ export function registerRcNet() {
   gmOp("rcGroupOrder", ({ deckUuid, vehicleUuids = [], text = "", messageId }, user) => rcQueue(async () => {
     const deck = load(deckUuid, user), net = freshNet(deck);
     if (net.connection?.state !== "connected") throw new Error("connect the deck first");
-    if (carrierLostOf(net, "command", backupOf(net))) throw new Error("the command carrier is lost: the drones keep their last orders until you reconnect (Rigger 2 p.71–72)");
+    if (carrierLostOf(net, "command", backupOf(net))) throw new Error(LOST_CMD());
     const vs = vehicleUuids.map(u => fromUuidSync(u));
     if (!vs.length || vs.some(v => v?.type !== "vehicle")) throw new Error("choose the group's drones");
     const keys = vs.map(v => vKey(v.uuid));
+    const cut = vs.find(v => lostFor(net, vKey(v.uuid), "command"));
+    if (cut) throw new Error(LOST_CMD(cut.name));
     if (keys.some(k => !net.affiliated[k])) throw new Error("every drone must be affiliated with this network");
     if (keys.includes(net.primary)) throw new Error("the primary needs no command (Rigger 2 p.65)");
     if (keys.length > deckRating(deck)) throw new Error(`a group is at most ${deckRating(deck)} drones (the deck's rating)`);
@@ -743,11 +766,12 @@ export function registerRcNet() {
     if (p.state !== "ready") throw new Error("that command isn't ready");
     if (net.connection?.state !== "connected") throw new Error("connect the deck first");
     operatorOnly(net, user);
-    if (carrierLostOf(net, "command", backupOf(net))) throw new Error("the command carrier is lost: the drones keep their last orders until you reconnect (Rigger 2 p.71–72)");
+    if (carrierLostOf(net, "command", backupOf(net))) throw new Error(LOST_CMD());
     const vs = vehicleUuids.map(u => fromUuidSync(u));
     if (!vs.length || vs.some(v => v?.type !== "vehicle")) throw new Error("choose the drones");
     for (const v of vs) {
       const k = vKey(v.uuid);
+      if (lostFor(net, k, "command")) throw new Error(LOST_CMD(v.name));
       if (!net.affiliated[k]) throw new Error(`${v.name} isn't affiliated with this network`);
       if (net.primary === k) throw new Error(`${v.name} is the primary: it takes no network commands (Rigger 2 p.65)`);
       if (!(await reachable(deck, v))) throw new Error(`${v.name} is out of the deck's range (Rigger 2 p.64)`);
@@ -853,3 +877,7 @@ export async function crdLinked(deck) {
 
 /** The network's back-up channel move (R2 p.89; 6b.5) while the option is on, else null. */
 export const backupOf = (net) => (net?.backup?.from && r2Option("r2BackupChannels") ? net.backup : null);
+
+/** A logical channel's carrier is lost for THIS drone: the network's own, or a partial MIJI that filled it (R2 p.90; 6b.7). */
+export const lostFor = (net, vk, ch) => (r2Option("r2PartialMiji") ? droneCarrierLost(net, vk, ch, backupOf(net)) : carrierLostOf(net, ch, backupOf(net)));
+const LOST_CMD = (name) => `the command carrier is lost${name ? ` for ${name}` : ""}: it keeps its last orders until you reconnect (Rigger 2 p.71–72, 90)`;

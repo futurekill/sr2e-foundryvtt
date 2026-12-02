@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { signalBand, channelBoxes, appliedBoxes, interceptTn, interceptedChannels, decryptTn, decryptOk, mijiTns, mijiNet,
-  regenTn, regenBoxes, regenerate, reconnectTn, reconnectAllowed, reconnectOk, affects, degradationMod, route, carriersInUse, carrierLostOf, backupRefusal } from "../module/rules/ew-rules.mjs";
+  regenTn, regenBoxes, regenerate, reconnectTn, reconnectAllowed, reconnectOk, affects, degradationMod, route, carriersInUse, carrierLostOf, backupRefusal, droneMonitors, droneCarrierLost, partialFills } from "../module/rules/ew-rules.mjs";
 
 const mon = (...entries) => ({ entries: Object.fromEntries(entries.map((e, i) => [`e${i}`, { at: i, ...e }])) });
 
@@ -111,5 +111,23 @@ describe("Back-up channels (R2 p.89; 6b.5)", () => {
     expect(backupRefusal({}, "command", "command")).toMatch(/onto another/);
     expect(backupRefusal({ carriers: { system: "lost" } }, "command", "system")).toMatch(/lost/);
     expect(backupRefusal({}, "command", "system")).toBeNull();
+  });
+});
+
+describe("Partial MIJI (R2 p.90; 6b.7)", () => {
+  const partial = { a1: { state: "live", op: "jamming", channels: ["command"], drones: ["d1"], boxes: 4, attackerKey: "x", filled: {} } };
+  it("only the drones in the operation see its boxes", () => {
+    const monitors = { command: { entries: { n: { op: "jamming", boxes: 2 } } } };
+    expect(channelBoxes(droneMonitors(monitors, partial, "d1").command)).toBe(6);
+    expect(channelBoxes(droneMonitors(monitors, partial, "d2").command)).toBe(2);
+    expect(degradationMod(droneMonitors(monitors, partial, "d1"), "comprehension", ["command"])).toBe(signalBand(6).tn);
+    expect(channelBoxes(droneMonitors({}, { ...partial, a1: { ...partial.a1, state: "ended" } }, "d1").command)).toBe(0, "an ended operation is gone");
+  });
+  it("a filled carrier is lost for its drones only; the fill is the hit that reaches 10", () => {
+    const net = { partial: { a1: { ...partial.a1, filled: { command: ["d1"] } } } };
+    expect(droneCarrierLost(net, "d1", "command")).toBe(true);
+    expect(droneCarrierLost(net, "d2", "command")).toBe(false);
+    expect(partialFills(["d1", "d2"], ["command"], 4, (vk) => (vk === "d1" ? 7 : 2))).toEqual({ command: ["d1"] });
+    expect(partialFills(["d1"], ["command"], 4, () => 10)).toEqual({}, "already full: not this operation's fill");
   });
 });

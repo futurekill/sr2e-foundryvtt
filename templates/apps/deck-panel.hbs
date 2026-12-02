@@ -136,6 +136,11 @@
         {{/each}}
       </tbody>
     </table>
+    {{#each ew.partial}}
+      <p><strong>Partial {{op}}</strong> on {{channels}} by {{by}} (Rigger 2 p.90): {{boxes}} box{{#unless (eq boxes 1)}}es{{/unless}} for <em>{{drones}}</em> only
+        {{#if boxes}}<button type="button" data-action="ewPartial" data-act="regen" data-id="{{id}}" title="Complex Action: ECCM rating vs their rating + 3; 2 successes clear a box">Regenerate</button>{{/if}}
+        {{#each lost}}<br>&nbsp;&nbsp;the {{ch}} carrier is lost for {{names}} <button type="button" data-action="ewPartial" data-act="reconnect" data-id="{{../id}}" data-channel="{{ch}}" title="Control Systems vs TN 4 + the band + damage">Reconnect</button>{{/each}}</p>
+    {{/each}}
     {{#each ew.bogus}}
       <p>Bogus object on the {{channel}} channel ({{by}}) — {{cancelled}}/{{net}} cancelled
         <button type="button" data-action="ewBlock" data-eid="{{eid}}" title="ECCM vs their protocol emulation (p.71, p.31)">Block</button></p>

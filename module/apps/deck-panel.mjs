@@ -28,7 +28,7 @@ export class DeckPanel extends HandlebarsApplicationMixin(ApplicationV2) {
       command: DeckPanel.#command, hardwire: DeckPanel.#hardwire, groupCommand: DeckPanel.#groupCommand, ivisEnd: DeckPanel.#ivisEnd,
       ewDecrypt: DeckPanel.#ewDecrypt, ewIntercept: DeckPanel.#ewIntercept, ewChoose: DeckPanel.#ewChoose, ewRead: DeckPanel.#ewRead,
       ewMiji: DeckPanel.#ewMiji, ewRegen: DeckPanel.#ewRegen, ewReconnect: DeckPanel.#ewReconnect, ewBlock: DeckPanel.#ewBlock, ewCommand: DeckPanel.#ewCommand,
-      ewInterfere: DeckPanel.#ewInterfere, program: DeckPanel.#program, serve: DeckPanel.#serve, backup: DeckPanel.#backup }
+      ewInterfere: DeckPanel.#ewInterfere, ewPartial: DeckPanel.#ewPartial, program: DeckPanel.#program, serve: DeckPanel.#serve, backup: DeckPanel.#backup }
   };
   static PARTS = { body: { template: "systems/sr2e/templates/apps/deck-panel.hbs", scrollable: [".deck-body"] } };
 
@@ -336,19 +336,26 @@ export class DeckPanel extends HandlebarsApplicationMixin(ApplicationV2) {
       return { ch, boxes, band: band.level ? `${band.level} +${band.tn}` : "clear", lost: net.carriers?.[ch] === "lost", closed, carries,
         attackers: Object.entries(byAttacker).map(([key, n]) => ({ key, n, name: nameOf(key) })) };
     });
+    // Partial MIJI against this network (R2 p.90; 6b.7): felt only by the listed drones.
+    const droneName = (vk) => fromUuidSync(net.affiliated?.[vk]?.uuid ?? "")?.name ?? "?";
+    const partial = r2Option("r2PartialMiji") ? Object.entries(net.partial ?? {}).filter(([, p]) => p?.state === "live").map(([id, p]) => ({ id, op: p.op,
+      channels: (p.channels ?? []).join(" + "), by: nameOf(p.attackerKey), boxes: p.boxes ?? 0, drones: (p.drones ?? []).map(droneName).join(", "),
+      lost: Object.entries(p.filled ?? {}).filter(([, l]) => l.length).map(([ch, l]) => ({ ch, names: l.map(droneName).join(", ") })) })) : [];
     const bogus = Object.entries(net.bogus ?? {}).map(([eid, b]) => ({ eid, channel: b.channel, net: b.net, cancelled: b.cancelled ?? 0, by: nameOf(b.attackerKey) }));
     const targets = net.operator ? RCX.rcIndex().decks.filter(d => d !== this.deck && netOf(d)?.connection?.state === "connected").map(d => {
       const rec = EWX.interceptOf(this.deck, d);
       const me = netOf(this.deck)?.operator;
       const held = EW.CHANNELS.filter(ch => EWX.channelAuthority(d, ch)?.actor?.uuid === me);
-      const drones = held.includes("command") ? Object.values(netOf(d)?.affiliated ?? {}).map(a => fromUuidSync(a.uuid)).filter(Boolean)
-        .map(v => ({ uuid: v.uuid, name: v.name })) : [];
+      // The drones whose command channel you hold: all of them, or those a partial operation captured (R2 p.90).
+      const meActor = me ? fromUuidSync(me) : null;
+      const drones = Object.entries(netOf(d)?.affiliated ?? {}).filter(([vk]) => EWX.commandAuthority(this.deck, d, meActor, vk))
+        .map(([, a]) => fromUuidSync(a.uuid)).filter(Boolean).map(v => ({ uuid: v.uuid, name: v.name }));
       return { uuid: d.uuid, name: `${d.parent?.name ?? "?"} — ${d.name}`, encrypted: !!EWX.moduleRating(d, "rc-encryption"),
         channels: rec?.channels ?? [], gmChooses: rec?.gmChooses ?? 0, intercepted: !!rec?.channels?.length, held, drones,
         systemHeld: EWX.holdsChannel(this.deck, d, "system") };
     }) : [];
     const contests = EWC.contestRows(this.deck);
-    return { channels, bogus, alert: net.alert ?? 0, targets, contests, any: channels.some(c => c.boxes || c.lost || c.closed) || bogus.length > 0 || contests.length > 0,
+    return { channels, bogus, partial, alert: net.alert ?? 0, targets, contests, any: channels.some(c => c.boxes || c.lost || c.closed) || bogus.length > 0 || contests.length > 0 || partial.length > 0,
       backupOn: r2Option("r2BackupChannels"), backup: backup ? `${backup.from} → ${backup.to}` : null };
   }
   get #op() { const n = netOf(this.deck); return n?.operator ? fromUuidSync(n.operator) : null; }
@@ -427,6 +434,22 @@ export class DeckPanel extends HandlebarsApplicationMixin(ApplicationV2) {
       label: `Regenerate the ${ch} channel (ECCM; Rigger 2 p.72)` });
     if (id) return rc("ewRegen", { deckUuid: this.deck.uuid, channel: ch, attackerKey: key, messageId: id }).catch(warn);
   }
+  /** Regenerate a partial operation's boxes or reconnect a carrier it took (R2 p.90; 6b.7). */
+  static async #ewPartial(_e, el) {
+    const op = this.#op, net = netOf(this.deck), p = net?.partial?.[el.dataset.id];
+    if (!op || !p) return;
+    if (el.dataset.act === "regen") {
+      const id = await EWX.rollEwCard(op, { kind: "regen", dice: EWX.moduleRating(this.deck, "rc-eccm"), tn: EW.regenTn({ deckRating: p.attackerRating }),
+        label: `Regenerate against the partial ${p.op} (ECCM; Rigger 2 p.72, 90)` });
+      if (id) return rc("ewRegenPartial", { deckUuid: this.deck.uuid, partialId: el.dataset.id, messageId: id }).catch(warn);
+      return;
+    }
+    const ch = el.dataset.channel, boxes = Math.min(10, EWX.channelBoxesOf(net, ch) + (Number(p.boxes) || 0));
+    const id = await EWX.rollEwCard(op, { kind: "reconnect", dice: EWX.controlSystemsMaxDice(op), tn: EW.reconnectTn({ boxes, damageMod: op?.system?.woundPenalty ?? 0 }),
+      label: `Re-connect the ${ch} carrier for the drones it was lost to (Control Systems; Rigger 2 p.72, 90)` });
+    if (id) return rc("ewReconnectPartial", { deckUuid: this.deck.uuid, partialId: el.dataset.id, channel: ch, messageId: id })
+      .then(r => ui.notifications.info(r.ok ? `The ${ch} carrier is back for those drones.` : "Not enough successes.")).catch(warn);
+  }
   static async #ewReconnect(_e, el) {
     const op = this.#op, ch = el.dataset.channel, boxes = EWX.channelBoxesOf(netOf(this.deck), ch);
     const id = await EWX.rollEwCard(op, { kind: "reconnect", dice: EWX.controlSystemsMaxDice(op), tn: EW.reconnectTn({ boxes, damageMod: op?.system?.woundPenalty ?? 0 }),
@@ -445,11 +468,11 @@ export class DeckPanel extends HandlebarsApplicationMixin(ApplicationV2) {
         <div class="form-group"><label>Complexity</label><select name="tn">${SKILL_SUCCESS_TABLE.map(r => `<option value="${r.tn}" ${r.key === "average" ? "selected" : ""}>${r.label} (${r.tn})</option>`).join("")}</select></div>`,
       ok: { label: "Roll Comprehension", callback: (_e2, b) => new foundry.applications.ux.FormDataExtended(b.form).object }, rejectClose: false }).catch(() => null);
     if (!res) return;
-    const auth = EWX.channelAuthority(target, "command");
-    if (!auth) return warn("you no longer hold their command channel");
+    const auth = EWX.commandAuthority(this.deck, target, op, vKey(v.uuid));
+    if (!auth) return warn("you no longer hold their command channel for that drone");
     const t = EWX.commandTest(op, target, v, Number(res.tn) || 4);
     const roll = await v.rollSuccessTest(t.dice, t.tn, { label: `Comprehension Test: "${esc(res.text || "command")}" (captured channel; Rigger 2 p.66, p.70)`, isResistance: false,
-      flags: { sr2e: { rcCommand: { deckUuid: target.uuid, vehicleUuids: [v.uuid], authEvent: auth.auth.eventId, freqGen: EWX.freqGen(netOf(target)),
+      flags: { sr2e: { rcCommand: { deckUuid: target.uuid, vehicleUuids: [v.uuid], authEvent: auth.eventId, freqGen: EWX.freqGen(netOf(target)),
         orderRev: netOf(target)?.standingOrders?.[vKey(v.uuid)]?.rev ?? 0, tableTn: Number(res.tn) || 4 } } } });
     if (roll) return rc("ewCommand", { intruderDeckUuid: this.deck.uuid, targetDeckUuid: target.uuid, vehicleUuid: v.uuid, text: res.text ?? "", messageId: roll.testMessageId }).catch(warn);
   }

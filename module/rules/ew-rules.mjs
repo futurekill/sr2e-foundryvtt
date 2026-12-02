@@ -149,3 +149,38 @@ export function backupRefusal(net, from, to) {
   if (net?.carriers?.[to] === "lost") return `the ${to} carrier is lost`;
   return null;
 }
+
+/* ── Partial MIJI (R2 p.90; plan 6b.7, optional) ─────────────────────────────────────────────────────────────────────
+ * Out of the target deck's range, an intruder may MIJI the network's drones that are in range: `rcNet.partial.<aid> =
+ * { op, channels, attackerKey, intruderOp, attackerRating, drones: [vKey], boxes, filled: { <carrier>: [vKey] }, range,
+ * state: live|ended }`. Only those drones feel it; a drone leaving the intruder's range drops out (the GM's sweep). */
+
+/** A drone's own view of the Signal Monitors: the network's entries plus every live partial operation that includes it. */
+export function droneMonitors(monitors = {}, partial = {}, vk, backup = null) {
+  const out = {};
+  for (const [ch, m] of Object.entries(monitors ?? {})) out[ch] = { entries: { ...(m?.entries ?? {}) } };
+  for (const [aid, p] of Object.entries(partial ?? {})) {
+    if (p?.state !== "live" || !(p.drones ?? []).includes(vk) || !((Number(p.boxes) || 0) > 0)) continue;
+    for (const phys of new Set((p.channels ?? []).map(c => route(backup, c))))
+      (out[phys] ??= { entries: {} }).entries[`partial-${aid}`] = { op: p.op, boxes: Number(p.boxes) || 0, attackerKey: p.attackerKey, partial: aid };
+  }
+  return out;
+}
+/** A logical channel's carrier is lost FOR THIS DRONE: the network's own, or a live partial operation that filled it. */
+export function droneCarrierLost(net, vk, ch, backup = net?.backup) {
+  if (carrierLostOf(net, ch, backup)) return true;
+  const phys = route(backup, ch);
+  return Object.values(net?.partial ?? {}).some(p => p?.state === "live" && (p.drones ?? []).includes(vk) && (p.filled?.[phys] ?? []).includes(vk));
+}
+/**
+ * Settling a partial operation's hits: the drones whose channel this operation takes from below 10 to 10 (on each
+ * carrier). `before(vk, phys)` = that drone's boxes on the carrier before this operation.
+ */
+export function partialFills(drones, carriers, hits, before) {
+  const filled = {};
+  for (const phys of carriers) {
+    const list = drones.filter(vk => { const b = Number(before(vk, phys)) || 0; return hits > 0 && b < SIGNAL_BOXES && b + hits >= SIGNAL_BOXES; });
+    if (list.length) filled[phys] = list;
+  }
+  return filled;
+}

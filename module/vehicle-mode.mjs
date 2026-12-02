@@ -24,6 +24,7 @@ export const R2_OPTIONS = {
   r2BreakLock: { name: "Rigger 2: breaking missile-target lock", hint: "Optional rule (Rigger 2 p.88): before a missile strikes, the targeted vehicle's controller may make a Hide Test; successes at least the missile's Intelligence (+2 per earlier attempt) break the lock and the missile misses." },
   r2CrdServer: { name: "Rigger 2: server system for CRDs", hint: "Optional rule (Rigger 2 p.89–90): a cranial remote deck can run its network through a conventional deck (the server): the server's Flux and range, the lower rating, either deck's accessories, one drone fewer; out of the server's range the CRD is dumped." },
   r2BackupChannels: { name: "Rigger 2: back-up channels", hint: "Optional rule (Rigger 2 p.89): a rigger can close one of a network's three channels and carry its functions on another: actions on both take +2; an intruder locating that busy carrier takes −1." },
+  r2PartialMiji: { name: "Rigger 2: partial MIJI", hint: "Optional rule (Rigger 2 p.90): with the target deck out of range, an intruder can still intercept and MIJI the network's drones that are within range; only those drones are affected, and a drone leaving the range is free." },
   r2QualityFactors: { name: "Rigger 2: Quality Factors", hint: "Optional rule (Rigger 2 p.84–85): vehicle Quality Factors in design, with their Maintenance, Stress, Build/Repair and collision effects and a prototype's hidden Stress." }
 };
 /** The vehicle's Quality Factor effects (6a.3) while the option is on; neutral otherwise (saved designs stay valid). */

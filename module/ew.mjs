@@ -111,6 +111,24 @@ export function channelAuthority(targetDeck, channel) {
   const actor = fromUuidSync(auth.operator);
   return actor ? { actor, deck, auth } : null;
 }
+/**
+ * The intruder's hold over ONE drone's command channel: the network's channel authority (5b.0), or a live partial
+ * meaconing/intrusion that filled that drone's command carrier (R2 p.90; 6b.7) under the same intercept and connection.
+ * → { eventId } or null.
+ */
+export function commandAuthority(intruder, target, op, vk) {
+  const full = channelAuthority(target, "command");
+  if (full?.actor === op) return { eventId: full.auth.eventId };
+  const net = RC.netOf(target), phys = EW.route(RC.backupOf(net), "command"), inet = RC.netOf(intruder);
+  for (const [aid, p] of Object.entries(livePartial(net))) {
+    if (p?.state !== "live" || !p.authority || p.attackerKey !== intruder.uuid || p.intruderOp !== op?.uuid) continue;
+    if (!(p.drones ?? []).includes(vk) || !(p.filled?.[phys] ?? []).includes(vk)) continue;
+    if (num(p.authority.freqGen) !== freqGen(net) || inet?.connection?.state !== "connected" || num(inet.connection.gen) !== num(p.authority.connGen)) continue;
+    if (!holdsChannel(intruder, target, "command")) continue;
+    return { eventId: aid };
+  }
+  return null;
+}
 /** Who performs a channel's operations (5b.0): the intruder while their authority stands, else the network's operator. */
 export function channelActor(targetDeck, channel) {
   const a = channelAuthority(targetDeck, channel);
@@ -122,9 +140,13 @@ export function channelActor(targetDeck, channel) {
 /** The degradation a drone's own test takes (5b.3): command and system channels, meaconing; not when it's the primary. */
 export function droneTestMod(vehicle) {
   const net = RC.netOf(RC.networkOf(vehicle));
-  if (!(net?.monitors || RC.backupOf(net)) || RC.droneModeOf(vehicle) === "primary") return 0;
-  return EW.degradationMod(net.monitors, "drone", ["command", "system"], RC.backupOf(net));
+  if (!(net?.monitors || net?.partial || RC.backupOf(net)) || RC.droneModeOf(vehicle) === "primary") return 0;
+  // This drone's own view: the network's monitors plus any partial MIJI that includes it (R2 p.90; 6b.7).
+  const backup = RC.backupOf(net);
+  return EW.degradationMod(EW.droneMonitors(net.monitors, livePartial(net), RC.vKey(vehicle.uuid), backup), "drone", ["command", "system"], backup);
 }
+/** Partial operations while the option is on (none otherwise: a switched-off rule affects nothing). */
+const livePartial = (net) => (r2Option("r2PartialMiji") ? net?.partial ?? {} : {});
 /** A network's degradation for one kind of test (comprehension, ivis, indirect …) on the given channels. */
 export const netTestMod = (deck, kind, channels) => !isRigger2() ? 0 : EW.degradationMod(RC.netOf(deck)?.monitors ?? {}, kind, channels, RC.backupOf(RC.netOf(deck)));
 /**
@@ -136,7 +158,8 @@ export function riggerSimsenseMod(actor) {
   for (const deck of RC.rcIndex().byOperator.get(actor.uuid) ?? []) {
     const net = RC.netOf(deck);
     if (net?.connection?.state !== "connected" || !net.primary) continue;
-    return EW.degradationMod(net.monitors ?? {}, "riggerAll", ["simsense"], RC.backupOf(net));
+    const backup = RC.backupOf(net);
+    return EW.degradationMod(EW.droneMonitors(net.monitors ?? {}, livePartial(net), net.primary, backup), "riggerAll", ["simsense"], backup);
   }
   return 0;
 }
@@ -173,6 +196,33 @@ async function inRange(a, b) {
   const ra = range(a), rb = range(b);
   if (ra == null || rb == null) return false;
   return d <= Math.min(ra, rb);
+}
+
+/** The intruding device's range in metres: its ECM suite's (jamming with ECM) or its deck's; null = unknown. */
+async function deviceRange(deck, withEcm) {
+  if (withEcm) {
+    const S = await import("./vehicle-sensors.mjs"), owner = RC.deckActor(deck);
+    const ecm = S.transmitters(owner).filter(t => t.kind === "ecm" && t.working).sort((a, b) => b.rating - a.rating)[0];
+    return ecm ? S.txFlux(owner, ecm)?.range ?? null : null;
+  }
+  const r = fluxRange(RC.deckFlux(deck));
+  return typeof r === "object" && r ? r.low : r;
+}
+/** Within range: an unknown distance or range counts (as interception does); otherwise distance ≤ range. */
+async function withinRange(a, b, range) {
+  const { distanceBetween } = await import("./vehicle-sensors.mjs");
+  const d = distanceBetween(a, b);
+  return d == null || range == null || d <= range;
+}
+/** The target network's affiliated drones within the intruding device's range (a known distance only: fail closed). */
+async function dronesInRange(intruder, target, range) {
+  const { distanceBetween } = await import("./vehicle-sensors.mjs");
+  const from = RC.txActor(intruder), out = [];
+  for (const [vk, a] of Object.entries(RC.netOf(target)?.affiliated ?? {})) {
+    const d = distanceBetween(from, fromUuidSync(a.uuid ?? ""));
+    if (d != null && range != null && d <= range) out.push(vk);
+  }
+  return out;
 }
 
 /** A served CRD out of its server's range (or whose server is gone) transmits nothing: no EW (code review 6b r2 #4). */
@@ -647,7 +697,9 @@ export function registerEw() {
     await mustBeLinked(intruder);
     const net = RC.freshNet(target);
     if (net.connection?.state !== "connected") throw new Error("that network isn't transmitting (its deck isn't connected)");
-    if (!(await inRange(intruder, target))) throw new Error("out of range: both decks must be within the weaker device's range (Rigger 2 p.68)");
+    // Out of range, a network is still heard through its drones in range when partial MIJI is on (R2 p.90; 6b.7).
+    if (!(await inRange(intruder, target)) && !(r2Option("r2PartialMiji") && (await dronesInRange(intruder, target, await deviceRange(intruder, false))).length))
+      throw new Error("out of range: both decks must be within the weaker device's range (Rigger 2 p.68)");
     const dec = intruder.flags?.sr2e?.ewDecrypted?.[netKey(target)];
     if (moduleRating(target, "rc-encryption") && (dec == null || num(dec) !== freqGen(net)))
       throw new Error("the network is encrypted: break it first (Rigger 2 p.69)");
@@ -718,16 +770,25 @@ export function registerEw() {
     const hotMike = kind === "jamming" && !ecm && r2Option("r2HotMike") && RC.deckRating(intruder) > 0;
     if (kind === "jamming" ? !ecm && !hotMike : !pe) throw new Error(kind === "jamming" ? "jamming needs an ECM suite on the deck's vehicle (Rigger 2 p.71)" : "this needs a protocol emulation module on your deck (Rigger 2 p.70)");
     const jamRating = hotMike ? RC.deckRating(intruder) : ecm;
+    // In range of the intruding device: the network (p.69, 90). Out of range: only its drones in range, optional (6b.7).
+    const range = await deviceRange(intruder, kind === "jamming" && !hotMike);
+    let partial = null;
+    if (!(await withinRange(RC.txActor(intruder), RC.txActor(target), range))) {
+      if (!r2Option("r2PartialMiji")) throw new Error("their deck is out of your device's range (Rigger 2 p.69, 90)");
+      const drones = await dronesInRange(intruder, target, range);
+      if (!drones.length) throw new Error("neither their deck nor any of their drones is within your device's range (Rigger 2 p.90)");
+      partial = { drones, range };
+    }
     const tns = EW.mijiTns({ op: kind, targetDeckRating: RC.deckRating(target), alert: net.alert, protocolEmulation: pe, ecm: jamRating, channels: chs.length, hotMike });
     const aid = foundry.utils.randomID(16);
     net.ew ??= {};
     net.ew[aid] = { op: kind, channel: chs[0], channels: chs, hotMike, intruderDeck: intruder.uuid, intruderOp: op.uuid, attackerRating: Math.max(RC.deckRating(intruder), ecm),
       protocolEmulation: pe, freqGen: freqGen(net), stamp: mijiStamp(net, intruder), tns,
       intruderFlux: kind === "jamming" && !hotMike ? Math.ceil(ecm * 1.5) : RC.deckFlux(intruder),
-      defenderFlux: RC.deckFlux(target), state: "open", at: Date.now() };
+      defenderFlux: RC.deckFlux(target), state: "open", ...(partial ? { partial } : {}), at: Date.now() };
     await RC.save(target, net);
     const defender = fromUuidSync(net.operator ?? "");
-    await card(`<strong>${esc(kind[0].toUpperCase() + kind.slice(1))}</strong>${hotMike ? " (hot mike)" : ""} on ${esc(target.name)}'s ${chs.join(" + ")} channel${chs.length > 1 ? "s" : ""} (Rigger 2 p.69–72${chs.length > 1 || hotMike ? ", 90" : ""}). Resist: roll the deck's Flux (${RC.deckFlux(target)}) vs TN ${tns.defender}, + Task Pool.
+    await card(`<strong>${esc(kind[0].toUpperCase() + kind.slice(1))}</strong>${hotMike ? " (hot mike)" : ""} on ${esc(target.name)}'s ${chs.join(" + ")} channel${chs.length > 1 ? "s" : ""} (Rigger 2 p.69–72${chs.length > 1 || hotMike || partial ? ", 90" : ""})${partial ? ` — <em>partial: only ${partial.drones.map(vk => esc(fromUuidSync(net.affiliated[vk]?.uuid ?? "")?.name ?? "?")).join(", ")}</em>` : ""}. Resist: roll the deck's Flux (${RC.deckFlux(target)}) vs TN ${tns.defender}, + Task Pool.
       <div class="sr2e-karma-actions"><button type="button" class="sr2e-resist-btn sr2e-ew-resist">Resist</button></div>`, defender,
       { flags: { sr2e: { ewResist: { targetDeckUuid: target.uuid, aid } } } });
     return { aid, tns };
@@ -757,10 +818,11 @@ export function registerEw() {
   // A captured command channel (p.70; 5b.0): the intruder commands the network's drones with their own deck and skills;
   // the drone's Comprehension Test as usual. Re-validated here, in rc-control, at commit.
   gmOp("ewCommand", ({ intruderDeckUuid, targetDeckUuid, vehicleUuid, text = "", messageId }, user) => RC.rcQueue(async () => {
-    const { target, op } = loadPair(intruderDeckUuid, targetDeckUuid, user);
-    const auth = channelAuthority(target, "command");
-    if (auth?.actor !== op) throw new Error("you don't hold their command channel (fill it with meaconing or intrusion, Rigger 2 p.70)");
-    const v = fromUuidSync(vehicleUuid), net = RC.freshNet(target), k = RC.vKey(vehicleUuid);
+    const { intruder, target, op } = loadPair(intruderDeckUuid, targetDeckUuid, user);
+    const k = RC.vKey(vehicleUuid);
+    const auth = commandAuthority(intruder, target, op, k);
+    if (!auth) throw new Error("you don't hold their command channel for that drone (fill it with meaconing or intrusion, Rigger 2 p.70, 90)");
+    const v = fromUuidSync(vehicleUuid), net = RC.freshNet(target);
     if (v?.type !== "vehicle" || !net.affiliated?.[k]) throw new Error("that drone isn't on their network");
     // The same live eligibility as the owner's command (c5b1 r1 #4): the drone the owner is jumped into is directly
     // controlled; a drone out of the network's range acts on its last order.
@@ -769,7 +831,7 @@ export function registerEw() {
     const msg = game.messages.get(messageId), test = msg?.flags?.sr2e?.test, cmd = msg?.flags?.sr2e?.rcCommand;
     if (!test || cmd?.deckUuid !== target.uuid || test.actorUuid !== v.uuid || (cmd.vehicleUuids ?? []).join() !== v.uuid)
       throw new Error("that isn't this drone's Comprehension Test card");
-    if (String(cmd.authEvent ?? "") !== String(auth.auth.eventId) || num(cmd.freqGen) !== freqGen(net))
+    if (String(cmd.authEvent ?? "") !== String(auth.eventId) || num(cmd.freqGen) !== freqGen(net))
       throw new Error("that card was rolled under an earlier hold on the channel: not counted");
     // Bound to the drone's order as it stood at the roll (c5b1 r2 #3): an older card can't overwrite a newer order.
     if (num(cmd.orderRev) !== num(net.standingOrders?.[k]?.rev)) throw new Error("the drone's orders changed since that roll: not counted");
@@ -806,6 +868,37 @@ export function registerEw() {
   }));
 
   // 5b.6: reconnect a lost carrier — Control Systems vs TN 4 + the channel's band + damage; successes > filled boxes.
+  // A partial operation's boxes and lost carriers (R2 p.90; 6b.7): the same tests, against that operation alone.
+  const partialOf = (net, id) => { const p = livePartial(net)[id]; if (p?.state !== "live") throw new Error("that partial operation is over"); return p; };
+  gmOp("ewRegenPartial", ({ deckUuid, partialId, messageId }, user) => RC.rcQueue(async () => {
+    const deck = ownDeck(deckUuid, user), net = RC.freshNet(deck), op = fromUuidSync(net.operator ?? ""), p = partialOf(net, partialId);
+    if (!(num(p.boxes) > 0)) throw new Error("that operation has no boxes left");
+    const eccm = moduleRating(deck, "rc-eccm");
+    if (!eccm) throw new Error("regenerating needs an ECCM module on the deck (Rigger 2 p.72)");
+    const test = checkCard(net, messageId, { kind: "regen", actor: op, maxDice: eccm, minTn: EW.regenTn({ deckRating: p.attackerRating }) });
+    const cleared = Math.min(num(p.boxes), EW.regenBoxes(await successesOf(test)));
+    p.boxes = num(p.boxes) - cleared;
+    // Nothing left to feel and no lost carrier: the operation is over.
+    if (!p.boxes && !Object.values(p.filled ?? {}).some(l => l.length)) { p.state = "ended"; if (net.bogus) delete net.bogus[partialId]; }
+    await RC.save(deck, net);
+    return { cleared };
+  }));
+  gmOp("ewReconnectPartial", ({ deckUuid, partialId, channel, messageId }, user) => RC.rcQueue(async () => {
+    const deck = ownDeck(deckUuid, user), net = RC.freshNet(deck), op = fromUuidSync(net.operator ?? ""), p = partialOf(net, partialId);
+    if (!(p.filled?.[channel] ?? []).length) throw new Error("that carrier isn't lost to this operation");
+    const boxes = Math.min(EW.SIGNAL_BOXES, channelBoxesOf(net, channel) + num(p.boxes));
+    if (!EW.reconnectAllowed(boxes)) throw new Error("clear at least one box first (regenerate, Rigger 2 p.72)");
+    const test = checkCard(net, messageId, { kind: "reconnect", actor: op, maxDice: controlSystemsMaxDice(op),
+      minTn: EW.reconnectTn({ boxes, damageMod: op?.system?.woundPenalty ?? 0 }) });
+    const ok = EW.reconnectOk(await successesOf(test), boxes);
+    if (ok) {
+      p.filled[channel] = [];
+      if (channel === EW.route(RC.backupOf(net), "command")) delete p.authority;   // the intruder's hold on those drones ends
+      if (!num(p.boxes) && !Object.values(p.filled).some(l => l.length)) { p.state = "ended"; if (net.bogus) delete net.bogus[partialId]; }
+    }
+    await RC.save(deck, net);
+    return { ok };
+  }));
   gmOp("ewReconnect", ({ deckUuid, channel, messageId }, user) => RC.rcQueue(async () => {
     const deck = ownDeck(deckUuid, user), net = RC.freshNet(deck), op = fromUuidSync(net.operator ?? "");
     if (RC.backupOf(net)?.from === channel) throw new Error(`the ${channel} channel is closed (its functions are on ${RC.backupOf(net).to}): end the move first`);
@@ -919,6 +1012,7 @@ async function settleMiji(target, net, aid) {
   const x = net.ew[aid];
   if (!x.intruder || !x.defender) { await RC.save(target, net); return null; }
   if (num(x.freqGen) !== freqGen(net) || !stampOk(net, x)) { x.state = "void"; await RC.save(target, net); return { void: true }; }
+  if (x.partial) return settlePartial(target, net, aid);
   // Multiple-channel MIJI (optional p.90): the one result lands on every channel of the blitz.
   const chs = x.channels?.length ? x.channels : [x.channel], netHits = EW.mijiNet(x.intruder.successes, x.defender.successes), lines = [];
   let dumpOf = null, anyBoxes = 0, anyFull = false;
@@ -941,6 +1035,46 @@ async function settleMiji(target, net, aid) {
   await card(`${esc(x.op[0].toUpperCase() + x.op.slice(1))} on ${esc(target.name)}'s ${chs.join(" + ")} channel${chs.length > 1 ? "s" : ""}: ${x.intruder.successes} vs ${x.defender.successes} — ${lines.join(" · ")}.`,
     fromUuidSync(net.operator ?? ""));
   return { boxes: anyBoxes, full: anyFull };
+}
+
+/**
+ * Settle a PARTIAL exchange (R2 p.90; 6b.7): its net hits become one record, `rcNet.partial.<aid>`, felt only by its
+ * drones still affiliated (capped at 10 with the network's own boxes, per drone). A drone whose channel this takes to
+ * 10 loses that carrier (only for it); meaconing or intrusion then hands the intruder that drone's command; a simsense
+ * carrier lost under a jumped-in rigger dumps them; intrusion leaves a bogus object those drones believe.
+ */
+async function settlePartial(target, net, aid) {
+  const x = net.ew[aid], backup = RC.backupOf(net);
+  const chs = x.channels?.length ? x.channels : [x.channel];
+  const drones = (x.partial.drones ?? []).filter(vk => net.affiliated?.[vk]);
+  const hits = Math.min(EW.SIGNAL_BOXES, EW.mijiNet(x.intruder.successes, x.defender.successes));
+  const carriers = [...new Set(chs.map(c => EW.route(backup, c)))];
+  const before = (vk, phys) => EW.channelBoxes(EW.droneMonitors(net.monitors, livePartial(net), vk, backup)[phys]);
+  const filled = hits > 0 ? EW.partialFills(drones, carriers, hits, before) : {};
+  x.state = "done"; x.boxes = hits;
+  if (hits > 0 && drones.length) {
+    (net.partial ??= {})[aid] = { op: x.op, channels: chs, attackerKey: x.intruderDeck, intruderOp: x.intruderOp, attackerRating: x.attackerRating,
+      protocolEmulation: x.protocolEmulation, drones, boxes: hits, filled, range: x.partial.range, state: "live", at: Date.now(),
+      ...((x.op === "meaconing" || x.op === "intrusion") && filled[EW.route(backup, "command")]?.length
+        ? { authority: { freqGen: freqGen(net), connGen: num(x.stamp?.iconn) } } : {}) };
+    if (x.op === "intrusion") (net.bogus ??= {})[aid] = { channel: chs[0], net: hits, cancelled: 0, attackerKey: x.intruderDeck,
+      protocolEmulation: x.protocolEmulation, drones, at: Date.now() };
+  }
+  // A jumped-in rigger whose drone just lost simsense is dumped (p.90: "vulnerable to dump shock").
+  let dumpOf = null;
+  const op = fromUuidSync(net.operator ?? "");
+  if (net.primary && op && (filled[EW.route(backup, "simsense")] ?? []).includes(net.primary)) {
+    const { pendDump } = await import("./rig-dump.mjs");
+    dumpOf = { operator: op, eid: await pendDump(op, { cause: "simsense-lost", deck: target }) };
+    net.primary = null;
+  }
+  await RC.save(target, net);
+  await openDump(dumpOf);
+  const names = (list) => list.map(vk => esc(fromUuidSync(net.affiliated?.[vk]?.uuid ?? "")?.name ?? "?")).join(", ");
+  const lost = Object.entries(filled).map(([phys, list]) => `the ${phys} carrier is LOST for ${names(list)}`).join("; ");
+  await card(`Partial ${esc(x.op)} on ${esc(target.name)}'s ${chs.join(" + ")} (Rigger 2 p.90): ${x.intruder.successes} vs ${x.defender.successes} — ${hits
+    ? `${hits} box${hits === 1 ? "" : "es"} for ${names(drones)} only${lost ? `; ${lost}` : ""}${dumpOf ? " and the jumped-in rigger is dumped" : ""}` : "no effect"}.`, op);
+  return { boxes: hits, full: Object.keys(filled).length > 0, partial: true };
 }
 
 /* ── Client: roll a step's card, then send it ────────────────────────────────────────────────────────────────── */
