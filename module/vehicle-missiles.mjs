@@ -233,7 +233,10 @@ export function registerMissiles() {
         round: combat.round, turn: combat.turn, slot: slotKey, at: Date.now() };
       // The attempt first, then the turn's slot on the Combat (code review 6b r4 #3): a failed write leaves no orphan slot.
       await holder.update({ [`flags.sr2e.launches.${launchId}.breaks.${n}`]: b });
-      if (slotKey) await combat.update({ [`flags.sr2e.hideTurns.${slotKey}`]: `${holderUuid}|${launchId}|${n}` });
+      if (slotKey) {
+        try { await combat.update({ [`flags.sr2e.hideTurns.${slotKey}`]: `${holderUuid}|${launchId}|${n}` }); }
+        catch (err) { await holder.update({ [`flags.sr2e.launches.${launchId}.breaks.-=${n}`]: null }); throw err; }   // no orphan attempt (r5 #2)
+      }
       await card(holder, `<strong>${esc(target.name)} tries to break the ${esc(l.payload.ammoName)}'s lock</strong> (attempt ${n + 1}): a Hide Test,
         ${b.dice} dice vs TN ${b.tn}, ${b.required} successes needed (Rigger 2 p.88). The missile strikes after it is rolled.
         <div class="sr2e-karma-actions"><button type="button" class="sr2e-resist-btn sr2e-missile-break-void" title="GM: nobody will roll this attempt — let the missile strike">✖ Void</button></div>`,
@@ -273,8 +276,9 @@ export function registerMissiles() {
     const holder = fromUuidSync(holderUuid);
     return hq(holderUuid, async () => {
       const b = launchesOf(holder)[launchId]?.breaks?.[n];
-      if (b?.state !== "reserved") throw new Error("that attempt is already settled");
-      await holder.update({ [`flags.sr2e.launches.${launchId}.breaks.${n}.state`]: "void" });
+      // A void attempt may still hold its slot (a failed release): voiding again retries the release (r5 #3).
+      if (b?.state !== "reserved" && !(b?.state === "void" && b.slot)) throw new Error("that attempt is already settled");
+      if (b.state === "reserved") await holder.update({ [`flags.sr2e.launches.${launchId}.breaks.${n}.state`]: "void" });
       // A voided attempt gives its turn back (code review 6b r4 #3).
       const combat = game.combats.get(launchesOf(holder)[launchId]?.combatId);
       if (b.slot && combat) {

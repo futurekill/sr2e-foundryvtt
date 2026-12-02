@@ -87,3 +87,19 @@ VERDICT: REVISE
 - Ending an applying barrage is refused; resuming finishes it.
 - Hide slot: the attempt is written first, then the Combat slot (which records its attempt); Void releases the slot.
 Quench r2-advanced 41/41; Vitest 1927. Round 5 is the user checkpoint.
+
+## Round 5 — Codex (gpt-6-sol, medium, delta only), 2026-12-02 (after the user checkpoint: one more round)
+
+Round 4 #1 is fixed: a second barrage start is refused while the first stands. #2 and #3 still have stuck states:
+
+- [module/ew.mjs:454](/Users/jcandalino/Code/foundryvtt/shadowrun/sr2e-foundryvtt/module/ew.mjs:454): If an `applying` barrage fails and its ECM is then switched off or removed, `barrageEnd` refuses to clear it, while `barrageStart` requires an active ECM to resume it. **Fix:** allow an authorized end to safely cancel an application that cannot resume, while retaining receipts for targets already hit.
+- [module/vehicle-missiles.mjs:235](/Users/jcandalino/Code/foundryvtt/shadowrun/sr2e-foundryvtt/module/vehicle-missiles.mjs:235): If the launch attempt write succeeds but the Combat slot write fails, a `reserved` attempt remains with no card to roll or void; another attempt is refused and the turn can wait indefinitely. **Fix:** roll back the attempt if the slot write fails, or make the two writes recoverable on retry.
+- [module/vehicle-missiles.mjs:277](/Users/jcandalino/Code/foundryvtt/shadowrun/sr2e-foundryvtt/module/vehicle-missiles.mjs:277): If voiding the attempt succeeds but deleting its Combat slot fails, the slot remains occupied and the now `void` attempt cannot be voided again. **Fix:** make slot release retryable after the attempt is marked void.
+
+VERDICT: REVISE
+### Claude's response
+All three taken (each a stuck state after a failed write):
+- An applying barrage whose ECM is off or gone can be ended (it can't resume); the networks hit keep their receipts.
+- A failed Combat-slot write rolls the attempt back.
+- Voiding again retries a slot release left by a failed write.
+Quench r2-advanced 41/41; Vitest 1927.

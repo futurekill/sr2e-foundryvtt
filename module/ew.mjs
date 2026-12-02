@@ -451,8 +451,11 @@ export function registerEw() {
   }));
   gmOp("barrageEnd", ({ vehicleUuid }, user) => RC.rcQueue(async () => {
     if (!r2Option("r2BarrageJamming")) throw new Error("barrage jamming is an optional rule (Rigger 2 p.90)");
-    if (fromUuidSync(vehicleUuid)?.getFlag("sr2e", "barrage")?.state === "applying")
-      throw new Error("that barrage is still being applied: use Barrage jamming… to finish it first");   // code review 6b r4 #2
+    // An unfinished barrage is finished, not dropped (code review 6b r4 #2) — unless it can no longer resume (its ECM is
+    // off or gone): then ending it is the only way out; the networks already hit keep their receipts (r5 #1).
+    const V = fromUuidSync(vehicleUuid);
+    if (V?.getFlag("sr2e", "barrage")?.state === "applying" && (await import("./vehicle-sensors.mjs")).barrageEcm(V))
+      throw new Error("that barrage is still being applied: use Barrage jamming… to finish it first");
     const vehicle = fromUuidSync(vehicleUuid);
     if (vehicle?.type !== "vehicle") throw new Error("not a vehicle");
     const rigger = await footprintOperator(vehicle);
