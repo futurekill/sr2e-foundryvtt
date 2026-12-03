@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.178.1 — 2026-12-03
+
+### Added
+- **Mist and Storm spirits have their own portraits** (three each, core p.234–235). A summoned Mist or Storm spirit
+  picks one at random, as the other domains do; before, both fell back to the default portrait. A new test checks
+  that every counted portrait file exists.
+
 ## 0.178.0 — 2026-12-03
 
 ### Changed — one Karma writer (docs/archive/plans/PLAN-karma-writer.md)

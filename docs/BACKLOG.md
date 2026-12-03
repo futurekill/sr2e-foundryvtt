@@ -75,14 +75,13 @@ Last reviewed 2026-11-15 (system 0.156.0): stale entries struck through with wha
   family, anything a GM adds is typed by hand. Worth doing only if something
   starts validating the field. Lakota is filed under Siouan as a judgement call —
   p.74 lists Dakota, not Lakota.
-- **Mist and Storm spirits have no portrait art** — they were added to
-  `spiritDomains` in 0.63.0 and fall back to the `wind` art.
+- ~~Mist and Storm spirits have no portrait art~~ — **done 0.178.1** (three each). They were added to
+  `spiritDomains` in 0.63.0 and fell back to the default portrait until then.
 
 ## Art campaign
 
 ~~Remaining modules~~ — **DONE 2026-10-19**: no top-level compendium document in any repo uses stock art (macros and
-roll tables excepted); 2026-10-23 the system's last placeholders got icons. Still open: **Mist and Storm spirit
-portraits** (see Broken above; `SR2E.spiritPortraitVariants`). The table below is the July plan, kept for history:
+roll tables excepted); 2026-10-23 the system's last placeholders got icons. Mist and Storm spirit portraits done 0.178.1. The table below is the July plan, kept for history:
 
 | Module | Docs missing art |
 |---|---|

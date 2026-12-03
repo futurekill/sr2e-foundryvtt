@@ -238,5 +238,35 @@
     "sha": "4ec483e0a89976bb",
     "gamma": 0.508,
     "skipped": true
+  },
+  "mist-1.webp": {
+    "sha": "d0928fba1ca503fc",
+    "gamma": 0.599,
+    "skipped": true
+  },
+  "mist-2.webp": {
+    "sha": "553862c8898db9fd",
+    "gamma": 0.433,
+    "skipped": true
+  },
+  "mist-3.webp": {
+    "sha": "bc3322581b584869",
+    "gamma": 0.516,
+    "skipped": true
+  },
+  "storm-1.webp": {
+    "sha": "c3f5709188a26bfa",
+    "gamma": 0.655,
+    "skipped": true
+  },
+  "storm-2.webp": {
+    "sha": "9bf95096238b6cae",
+    "gamma": 0.619,
+    "skipped": true
+  },
+  "storm-3.webp": {
+    "sha": "6252bd76a57480af",
+    "gamma": 0.858,
+    "skipped": true
   }
 }

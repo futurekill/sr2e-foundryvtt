@@ -580,10 +580,7 @@ SR2E.spiritPortraitVariants = {
   fire: 3, water: 3, air: 3, earth: 3,
   // Nature-spirit domains
   city: 3, field: 3, forest: 3, hearth: 3, lake: 3, mountain: 3,
-  prairie: 3, river: 3, sea: 3, desert: 3, swamp: 3, wind: 3
-  // NOTE: mist and storm have no art of their own yet — they fall through to the
-  // default portrait. They share the air stat profile with `wind`, whose three
-  // images could be reused if that reads better at the table.
+  prairie: 3, river: 3, sea: 3, desert: 3, swamp: 3, wind: 3, mist: 3, storm: 3
 };
 
 /**
