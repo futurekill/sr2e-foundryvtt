@@ -5043,8 +5043,46 @@ export function vr2HackingPool(intelligence, mpcp) {
  * gives 1 / 2 / 3 dice, a cerebral booster of Level 2 gives 1; the two ADD (user ruling R5-4).
  */
 export function taskPoolDice({ encephalon = 0, cerebralBooster = 0 } = {}) {
-  const e = Math.max(0, Math.min(3, (Number(encephalon) || 0) - 1));
-  return e + ((Number(cerebralBooster) || 0) >= 2 ? 1 : 0);
+  const p = taskPoolParts({ encephalon, cerebralBooster });
+  return p.encephalon + p.booster;
+}
+/** The Task Pool's two parts: the encephalon's dice can move to the Hacking Pool, the booster's can't (VR2.0 p.19). */
+export function taskPoolParts({ encephalon = 0, cerebralBooster = 0 } = {}) {
+  return { encephalon: Math.max(0, Math.min(3, (Number(encephalon) || 0) - 1)), booster: (Number(cerebralBooster) || 0) >= 2 ? 1 : 0 };
+}
+/** Encephalon Intelligence (Shadowtech p.49): Level 1/2/3/4 → +1/+1/+2/+2. */
+export const encephalonIntelligence = (level) => [0, 1, 1, 2, 2][Math.max(0, Math.min(4, Math.trunc(Number(level) || 0)))];
+/** The core book's science Knowledge skills (p.80–81), for the Math SPU's "Sciences". */
+export const SCIENCE_SKILLS = new Set(["biology", "physical sciences", "psychology", "sociology"]);
+/**
+ * Math SPU dice on a skill test (Shadowtech p.52): its rating on Mathematics; half, rounded down, on Technical,
+ * Technical (B/R) and Sciences skills. `name` is the skill's name (any case, `_` for spaces).
+ */
+export function mathSpuSkillDice(rating, { name = "", category = "" } = {}) {
+  const r = Math.max(0, Math.trunc(Number(rating) || 0));
+  const n = String(name).replace(/_/g, " ").toLowerCase().trim();
+  if (!r) return 0;
+  if (n === "mathematics") return r;
+  return TECHNICAL_SKILLS.has(n) || category === "build_repair" || SCIENCE_SKILLS.has(n) ? Math.floor(r / 2) : 0;
+}
+/**
+ * Intelligence for the VR2.0 Hacking Pool (p.18–19): the prepared value plus half the Math SPU. With the optional
+ * Multiple Improvements rule only the largest improvement counts: `improvements` are the positive cyberware/magic
+ * Intelligence bonuses already inside `value`; the SPU half is one more candidate. Floor 1, applied last.
+ */
+export function vr2PoolIntelligence({ value = 0, improvements = [], spuHalf = 0, multiple = false } = {}) {
+  if (!multiple) return value + spuHalf;
+  const pos = improvements.filter(v => v > 0);
+  return Math.max(1, value - pos.reduce((t, v) => t + v, 0) + Math.max(0, spuHalf, ...pos));
+}
+/**
+ * Moves spent dice when a pool shrinks (VR2.0 p.19: the encephalon's Task dice move between the Task and Hacking
+ * pools). `spent` was spent in `from` before it was resized; what no longer fits stays spent, in `to`. At most `cap`.
+ */
+export function carrySpent(from, to, spent, cap) {
+  const over = Math.min(Math.max(0, cap), Math.max(0, spent - (from?.max ?? 0)));
+  if (over && to) to.value = Math.max(0, to.value - over);
+  return over;
 }
 /** May Task Pool dice be used on a test of this skill (5a.0)? `key` is the skill's normalized name. */
 export function taskPoolApplies({ category = "active", key = "" } = {}) {

@@ -21736,13 +21736,82 @@ function stubWorldSettings(keys) {
           const skill = pc.items.find(i => i.type === "skill");
           assert.equal(pc.system.dicePools.task.max, 2, "Level 3 → 2 dice");
           const gg = game.settings.get;
-          game.settings.get = function (ns, k) { return ns === "sr2e" && k === "vehicleRuleset" ? "core" : gg.call(this, ns, k); };
+          game.settings.get = function (ns, k) { return ns === "sr2e" && (k === "vehicleRuleset" || k === "matrixRuleset") ? "core" : gg.call(this, ns, k); };
           try { pc.prepareData(); assert.equal(pc.system.dicePools.task.max, 0, "core: no Task Pool"); }
           finally { game.settings.get = gg; pc.prepareData(); }
           await pc.rollSkillTest(skill.id, 4, { poolDice: { task: 2 } });
           assert.equal(pc.system.dicePools.task.value, 0, "spent");
           await pc.refreshDicePools();
           assert.equal(pc.system.dicePools.task.value, 2, "refreshed with the other pools");
+        });
+      });
+
+      describe("Math SPU, encephalon, Multiple Improvements (Shadowtech p.49, p.52; VR2.0 p.18–19)", function () {
+        it("encephalon Int + Task dice, a Computer chip without skillwires moves the Task dice, SPU dice, the optional rule, removals", async function () {
+          this.timeout(30000);
+          const { computerSkillOf } = await import("../data/actor-data.mjs");
+          const gg = game.settings.get, mode = { matrixRuleset: "vr2", vehicleRuleset: "core", vr2MultipleImprovements: false };
+          game.settings.get = function (ns, k) { return ns === "sr2e" && k in mode ? mode[k] : gg.call(this, ns, k); };
+          try {
+            const pc = await Actor.create({ name: "Quench Math SPU", type: "character",
+              system: { intelligence: { base: 4 }, quickness: { base: 4 } } }); made.push(pc);
+            const ware = (name, rule, rating, type = "cyberware") => ({ name, type, flags: { sr2e: { rule } },
+              system: { installed: true, rating, ...(type === "cyberware" ? { location: "headware" } : {}) } });
+            await pc.createEmbeddedDocuments("Item", [ware("Quench Encephalon", "encephalon", 3), ware("Quench Math SPU", "math-spu", 4),
+              ware("Quench Booster", "cerebral-booster", 2, "bioware"),
+              { name: "Computer", type: "skill", system: { category: "active", rating: 4 } },
+              { name: "Quench Deck", type: "gear", system: { category: "cyberdeck", deck: { active: true, mpcp: 8 } } }]);
+            const P = () => { pc.reset(); return pc.system; };   // reset: from source, then prepare (prepareData alone re-adds)
+            let S = P();
+            assert.equal(S.intelligence.value, 6, "encephalon Level 3: +2 Intelligence");
+            assert.ok(S.attributeSources.intelligence.some(e => e.name === "Quench Encephalon" && e.value === 2 && e.improvement), "named, an improvement");
+            assert.equal(S.dicePools.task.max, 3, "2 encephalon + 1 booster dice under VR2.0 (no Rigger 2)");
+            assert.equal(S.dicePools.hacking.max, 5, "⌊(6 + 2 SPU + 8) ÷ 3⌋, no chip: no move");
+            // Spend 2 Task dice, then slot a Computer chip 6 (no skillwires): the encephalon's 2 dice move, the spent stay spent.
+            await pc.update({ "system.dicePools.task.value": 1, "system.dicePools.task.max": 3 });
+            const [soft] = await pc.createEmbeddedDocuments("Item", [{ name: "Quench Computer Soft", type: "gear",
+              system: { category: "skillsoft", rating: 6, slotted: true, grantedSkill: "Computer", grantedSkillCategory: "active", grantedSkillAttribute: "intelligence" } }]);
+            S = pc.system;
+            assert.ok(soft.system._viaEncephalon && !soft.system._overBudget, "runs via the encephalon");
+            assert.equal(computerSkillOf(pc).rating, 6, "the chip's rating, over native 4");
+            assert.equal(S.dicePools.task.max, 1, "the booster's die stays");
+            assert.equal(S.dicePools.hacking.max, 7, "5 + the 2 moved dice");
+            assert.equal(S.dicePools.hacking.value, 6, "1 of the 2 spent Task dice no longer fits the Task Pool: spent in Hacking");
+            assert.equal(pc._passiveSkillDice("computer"), 2, "the SPU's half rating on a Computer test");
+            assert.equal(pc._spuDice({ name: "Mathematics", system: { category: "knowledge" } }), 4, "its full rating on Mathematics");
+            mode.vr2MultipleImprovements = true; S = P();
+            assert.equal(S.hackingParts.intelligence, 6, "Multiple Improvements: 4 + the larger of encephalon 2 / SPU 2");
+            assert.equal(S.dicePools.hacking.max, 6, "⌊(6 + 8) ÷ 3⌋ + 2");
+            mode.vr2MultipleImprovements = false;
+            // A native skill above the chip: no move. A chip-only Computer: moves (native 0).
+            await pc.items.find(i => i.type === "skill").update({ "system.rating": 7 });
+            assert.equal(pc.system.hackingParts.moved, 0, "chip 6 < authored native 7");
+            await pc.items.find(i => i.type === "skill").delete();
+            assert.equal(computerSkillOf(pc).rating, 6, "chip-only Computer");
+            assert.equal(pc.system.hackingParts.moved, 2, "native 0: the dice move");
+            // MPCP 0: no Hacking Pool, the dice stay in the Task Pool.
+            const deck = pc.items.find(i => i.system.category === "cyberdeck");
+            await deck.update({ "system.deck.mpcp": 0 });
+            assert.equal(pc.system.dicePools.task.max, 3); assert.equal(pc.system.dicePools.hacking.max, 0);
+            await deck.update({ "system.deck.mpcp": 8 });
+            // Core Matrix: no encephalon Computer chip, Computer + Reaction + SPU half; no Task Pool.
+            await pc.createEmbeddedDocuments("Item", [{ name: "Computer", type: "skill", system: { category: "active", rating: 4 } }]);
+            mode.matrixRuleset = "core"; S = P();
+            assert.ok(soft.system._overBudget, "core: the chip needs skillwires");
+            assert.equal(S.dicePools.task.max, 0, "core: no Task Pool");
+            assert.equal(S.dicePools.hacking.max, 4 + S.reaction.value + 2, "Computer 4 + Reaction + 2");
+            mode.matrixRuleset = "vr2";
+            // Removals, each re-prepared (derived state is cleared).
+            await soft.update({ "system.slotted": false });
+            assert.equal(pc.system.dicePools.task.max, 3); assert.equal(pc.system.hackingParts.moved, 0);
+            await pc.items.find(i => i.name === "Quench Math SPU").update({ "system.installed": false });
+            assert.equal(pc.system.dicePools.hacking.max, 4, "⌊(6 + 8) ÷ 3⌋ without the SPU");
+            await pc.items.find(i => i.name === "Quench Encephalon").update({ "system.secondhandFailed": true });
+            assert.equal(pc.system.intelligence.value, 4, "a failed second-hand encephalon gives nothing");
+            assert.equal(pc.system.dicePools.task.max, 1, "the booster only");
+            await deck.delete();
+            assert.equal(pc.system.dicePools.hacking.max, 0, "no deck: no Hacking Pool");
+          } finally { game.settings.get = gg; }
         });
       });
 

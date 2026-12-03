@@ -33,6 +33,7 @@ export const WARE_SOURCES = Object.fromEntries([
       "842ab9ef6cf2bcb9", "d4d209097e89fb53", "ba35beabd41162b8", "442b3110dca81095", "2b8b037fdc69b930"].map(id => CT("ct-headware", id))),
   // Runs vehicle activesofts while rigging without skillwires (Rigger 2 p.17).
   ...of("encephalon", SYS("501ec03f28acd6d8"), CT("ct-matrixware", "0ea573e8e5d55c13")),
+  ...of("math-spu", ST("st-cyberware", "8aabf37b13bfa4c5")),   // Shadowtech p.52
   ...of("datajack", SYS("b59ff8773d6c2f11"), CT("ct-matrixware", "41fb1314fbfcd8c0"), CT("ct-matrixware", "2298c394b579eb3f"),
     ST("st-cyberware", "b71df0e525220f05"))
 ]);

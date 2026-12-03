@@ -1389,6 +1389,12 @@ function _registerSystemSettings() {
     scope: "world", config: true, type: Boolean, default: false, requiresReload: true
   });
 
+  game.settings.register("sr2e", "vr2MultipleImprovements", {
+    name: "VR2.0 multiple improvements",
+    hint: "Virtual Realities 2.0 optional rule (p.19): only the largest cyberware or magic Intelligence bonus (or the Math SPU's half rating) counts for the Hacking Pool. Off: every bonus adds.",
+    scope: "world", config: true, type: Boolean, default: false, requiresReload: true
+  });
+
   game.settings.register("sr2e", "vr2Topology", {
     name: "VR2.0 grid topology",
     hint: "Virtual Realities 2.0 only (p.14–30): grids (LTG, RTG, PLTG) are Host actors, and a decker can only log on to the places the book allows from where he is; one security tally spans an RTG and its LTGs. Off: log on to any host from anywhere.",

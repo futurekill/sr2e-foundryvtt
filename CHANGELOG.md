@@ -1,8 +1,25 @@
 # Changelog
 
-## Unreleased
+## 0.177.0 — 2026-12-03
+
+### Added — decking implants (Shadowtech p.49, p.52; VR2.0 p.18–19; docs/PLAN-math-spu-hacking-pool.md)
+- **Encephalon Intelligence**: Level 1/2/3/4 gives +1/+1/+2/+2 Intelligence (it can raise Reaction, and it counts for
+  the VR2.0 Hacking Pool). It shows in the Intelligence tooltip.
+- **Task Pool under VR2.0** too (it was Rigger 2 only).
+- **Computer chip with an encephalon (VR2.0)**: a Computer activesoft runs without skillwires. When its rating is at
+  least your own Computer skill (or you have none), the encephalon's Task dice move into the Hacking Pool (only when
+  your deck has an MPCP). Dice you already spent stay spent when they move.
+- **Math SPU**: its rating in dice on Mathematics tests; half its rating on Technical, B/R and science skill tests
+  (Biology, Physical Sciences, Psychology, Sociology); half its rating in the Hacking Pool.
+- **Setting "VR2.0 multiple improvements"** (optional rule, p.19): only the largest cyberware or magic Intelligence
+  bonus (or the Math SPU's half) counts for the Hacking Pool.
+- Every Matrix test now reads a chipped Computer skill (Hog Purge, Relocate, Poison, System Operations, scans and
+  others), also when you have no Computer skill of your own.
 
 ### Fixed
+- The system's **Encephalon** cited "SR2E p.248" and promised Initiative dice. It now has the Shadowtech p.49 /
+  Cybertechnology p.94 levels, Essence and prices.
+- Slotting a vehicle activesoft run by an encephalon (Rigger 2, no skillwires) was refused by the sheet.
 - The chase window labelled an extended-range missile and a classless drone "no class (drone: Part 5)" (a
   developer note). A missile now reads "guided missile (p.89)" with no warning; a drone reads "no class: 0 Vehicle
   Points".

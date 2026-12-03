@@ -38,6 +38,7 @@ import { riggedInto, setControl, hitObjectFlow, isPoolClient } from "../vehicle-
 import { vehicleOperationMod, movingTargetMod } from "../rules/vehicle-play-rules.mjs";
 import { manualExtras, defaultGunneryMode, TARGET_SIZE_MODS, vehicleRecoil } from "../rules/vehicle-gunnery-rules.mjs";
 import { isRigger2 } from "../vehicle-mode.mjs";
+import { isVehicleSkillName } from "../rules/vehicle-r2-rules.mjs";
 import { boundElementals, elementalHolderOf, elementalTransition, releaseElemental, spellBlockedByElemental, reservedDiceFor, CLEAR_DEFENSE_AID, mutateBindings } from "../elementals.mjs";
 import { adeptCentering } from "../adept-powers.mjs";
 const skillKeyOf = (name) => String(name ?? "").toLowerCase().replace(/[\s/()]+/g, "_").replace(/_+/g, "_").replace(/^_|_$/g, "");
@@ -3135,7 +3136,11 @@ async function onToggleSlot(event, target) {
   if (slotting) {
     const cap = actor.system.skillsoft ?? {};
     const rating = Math.max(0, soft.system.rating || 0);
-    if (soft.system.grantedSkillCategory === "active") {
+    // An encephalon runs a vehicle activesoft while rigging (Rigger 2 p.17) or a Computer one for decking (VR2.0 p.19)
+    // without skillwires; preparation decides when it applies.
+    const skill = String(soft.system.grantedSkill ?? "").trim();
+    const viaEnc = cap.encephalon && ((isRigger2() && isVehicleSkillName(skill)) || (isVR2() && skill.toLowerCase() === "computer"));
+    if (soft.system.grantedSkillCategory === "active" && !viaEnc) {
       const wires = cap.skillwiresRating ?? 0;
       if (wires <= 0) {
         ui.notifications.warn("ActiveSofts require an installed Skillwires system.");
@@ -3145,7 +3150,7 @@ async function onToggleSlot(event, target) {
         ui.notifications.warn(`Exceeds Skillwire Rating budget: ${(cap.activeUsed ?? 0) + rating} of ${wires} total ActiveSoft rating in use.`);
         return;
       }
-    } else if (!cap.knowAccess) {
+    } else if (soft.system.grantedSkillCategory !== "active" && !cap.knowAccess) {
       // Don't name only the three core implants: a sourcebook reader (a
       // Shadowtech Softlink) also qualifies, and a player wearing one was told
       // by this exact message to go buy a chipjack.

@@ -16,6 +16,10 @@ export function utilityOptionsOn() {
 export function topologyOn() {
   try { return isVR2() && game.settings.get("sr2e", "vr2Topology") === true; } catch (e) { return false; }
 }
+/** VR2.0's optional Multiple Improvements rule (p.19): one Intelligence bonus for the Hacking Pool. */
+export function multipleImprovementsOn() {
+  try { return isVR2() && game.settings.get("sr2e", "vr2MultipleImprovements") === true; } catch (e) { return false; }
+}
 export function variableLTGOn() {
   try { return topologyOn() && game.settings.get("sr2e", "vr2VariableLTG") === true; } catch (e) { return false; }
 }

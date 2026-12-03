@@ -23,6 +23,7 @@ import { enqueueAttack } from "./engagement.mjs";
 import { RL } from "./util/roll-label.mjs";
 import { liveDecoy, decoyBoxes } from "./rules/vr2-decoy-rules.mjs";
 import { traceClass, governsJackpoint } from "./rules/vr2-grids.mjs";
+import { computerSkillOf } from "./data/actor-data.mjs";
 
 export const P3 = "vr2:";
 export const DECK = "vr2deck:";
@@ -683,7 +684,7 @@ export async function bombEnd(actor, bomb, outcome, card) {
 export async function poisonTest(actor, sc, comp = "", st = null) {
   // A smart frame's test (6a-2c §8): its skill is its DINAB.
   const smart = st?.byFrame ? game.actors.get(st.icon?.upload) : null;
-  const computer = smart ? (smart.system.dinab ?? 0) : actor.items.find(i => i.type === "skill" && i.name.toLowerCase() === "computer")?.system?.rating ?? 0;
+  const computer = smart ? (smart.system.dinab ?? 0) : computerSkillOf(actor).rating;
   const r = await SR2ESuccessRoll.successTest(icProfile(sc, comp).rating + threatOf(sc), Math.max(2, computer));
   await ChatMessage.create({ whisper: ChatMessage.getWhisperRecipients("GM").map(u => u.id), rolls: r.rolls, content: `<div class="sr2e-item-card">
     ${esc(sc.name)}'s Poison Test against ${esc(actor.name)}'s Computer ${computer}: ${r.successes} success${r.successes === 1 ? "" : "es"},
@@ -1025,7 +1026,7 @@ export async function vr2HogPurge(actor, card) {
   if (!h || !last) return ui.notifications.info("No hog virus to purge.");
   const hardening = liveConn(actor)?.settings?.hardening ?? 0;
   const tn = hogPurgeTN(h.rating, hardening, last.original);
-  const computer = actor.items.find(i => i.type === "skill" && i.name.toLowerCase() === "computer")?.system?.rating ?? 0;
+  const computer = computerSkillOf(actor).rating;
   const item = actor.items.get(last.itemId);
   const r = await actor.rollSuccessTest(computer + (actor._passiveSkillDice?.("computer") ?? 0), tn, { label: RL("HogPurge", { what: item?.name ?? "", tn }), tnContext: { kind: "matrix" } });
   if (!r) return;
@@ -1337,7 +1338,7 @@ export async function relocate(actor, icKey) {
   // (spent on another device, or its DINAB ran this phase) gives no Relocate bonus (code review R1 #2).
   const relItem = V.bestUtility(actor, "relocate");
   const rel = relItem && !(await V.spendUse(actor, relItem)) ? V.programRating(relItem) : 0;
-  const computer = actor.items.find(i => i.type === "skill" && i.name.toLowerCase() === "computer")?.system?.rating ?? 0;
+  const computer = computerSkillOf(actor).rating;
   // Against a track (p.97–98): the attacking decker's Sensor instead of the system's rating.
   await (await import("./frames.mjs")).ownAction(actor, "Relocate");   // 6a-2b §4: the decker acts
   const tracker = t.track ? (sync(recordsOf(actor).find(e => e.type === "trace" && e.icKey === icKey)?.via?.uuid) ?? sync(parseAttackerKey(t.attacker).uuid)) : null;

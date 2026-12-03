@@ -15,6 +15,7 @@ import { preprogramCost, preprogramTnRefusal } from "./rules/vehicle-advanced-ru
 import { carrierLostOf, backupRefusal, droneCarrierLost } from "./rules/ew-rules.mjs";
 import { rcRuleOf, deckLimits, networkCapable, droneMode, poolBalance, ccssMode, ccssComponentRefusal } from "./rules/drone-rules.mjs";
 import { baseFlux, fluxRange } from "./rules/vehicle-sensor-rules.mjs";
+import { computerSkillOf } from "./data/actor-data.mjs";
 
 const RC = "rc-control";
 /**
@@ -857,7 +858,7 @@ export function programmer(deck, net = netOf(deck)) {
 /** Non-Matrix Programming dice: the Computer skill's specialization, else the Computer skill itself. */
 export function programmingDice(actor) {
   const sk = actor?.items?.find(i => i.type === "skill" && /^computer$/i.test(i.name));
-  return nmpDice(actor) || num(sk?.system?.rating);
+  return nmpDice(actor) || num(sk?.system?.rating) || computerSkillOf(actor).rating;   // a chip-only Computer
 }
 
 /* ── The server system for CRDs (Rigger 2 p.89–90; 6b.6, optional) ──────────────────────────────────────────────

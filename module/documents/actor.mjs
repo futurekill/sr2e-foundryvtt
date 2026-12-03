@@ -57,7 +57,7 @@ import { damageBoxes as boxesForLevel, systemOperationTN, escalateAlert, netToSt
          spellLearningTN, spellLearningDays, canonicalSpellName, elementalAidsCategory, testTotalSuccesses as _testTotal,
          skillRollRating, effectiveSkillRating,
          diceSourceRuns, attributeDice, isCompleteMiss, knockdownPrompt, knockdownTestTN,
-         successesFromSource, cleanMissSuccesses, testTotalSuccesses, damageUpdateFor, drugTnFor, vehicleHit, allocateKarmaSpend, stageByNet, MELEE_VISIBILITY, conjuringLimit, elementalMaterialsCost, totemConjuringBonus, spiritAttackSummary, karmaRerollCost, reflexRecorderDice } from "../rules/sr2e-rules.mjs";
+         successesFromSource, cleanMissSuccesses, testTotalSuccesses, damageUpdateFor, drugTnFor, vehicleHit, allocateKarmaSpend, stageByNet, MELEE_VISIBILITY, conjuringLimit, elementalMaterialsCost, totemConjuringBonus, spiritAttackSummary, karmaRerollCost, reflexRecorderDice, mathSpuSkillDice } from "../rules/sr2e-rules.mjs";
 
 /** A localized roll label (SR2E.RollLabel.*); the English text is the label as it always read. */
 import { RL, AL } from "../util/roll-label.mjs";
@@ -71,6 +71,7 @@ import { riggerSimsenseMod } from "../ew.mjs";
 import { gmCall, controllerOf, riggedInto, commitVehicleDamage, resolveCrash, spendPool, spendPosition, positionReserved, renderVehicleRamCard, worstControlledInitMod, isPoolClient } from "../vehicle-play.mjs";
 import { vehicleOperationMod, vehicleSkillDice, positionOutcomes, manipulationVsVehicle } from "../rules/vehicle-play-rules.mjs";
 import { npcThreat } from "../rules/npc-rules.mjs";
+import { computerSkillOf } from "../data/actor-data.mjs";
 /** An attribute's display name ("Quickness"); Reaction isn't in the attribute list. */
 const attrName = (k) => (CONFIG.SR2E.attributes?.[k] ? game.i18n.localize(CONFIG.SR2E.attributes[k]) : "") || (k.charAt(0).toUpperCase() + k.slice(1));
 
@@ -1327,7 +1328,14 @@ export class SR2EActor extends Actor {
     // Improved Ability and Enhanced Articulation need the skill itself (a trained rating); the recorder's die joins a
     // defaulted test too (the Shadowtech p.27 ruling).
     const trained = (sk.system?.rating ?? 0) > 0;
-    return (trained ? (sk.system?._adeptBonus ?? 0) + this._activeSkillBonus(sk) : 0) + this._recorderDice(sk, tier);
+    // A chip-only skill is trained for the Math SPU (a bonus "to the skill", Shadowtech p.52).
+    const chipped = (this.system.chippedSkills ?? []).some(c => c.name.toLowerCase() === sk.name.toLowerCase() && c.system?.rating > 0);
+    return (trained ? (sk.system?._adeptBonus ?? 0) + this._activeSkillBonus(sk) : 0) + this._recorderDice(sk, tier)
+      + (trained || chipped ? this._spuDice(sk) : 0);
+  }
+  /** Math SPU dice on a test of this (trained) skill (Shadowtech p.52). */
+  _spuDice(sk) {
+    return mathSpuSkillDice(this.system.wareLevels?.mathSpu?.rating ?? 0, { name: sk?.name ?? "", category: sk?.system?.category ?? "" });
   }
   /** A skill the character may not own, by its key or name, as the recorder rule reads it. */
   _skillByName(name) {
@@ -1550,8 +1558,9 @@ export class SR2EActor extends Actor {
     // Build/Repair skills are Active Skills in SR2's taxonomy (chargen budgets
     // them together); Knowledge and Language are not.
     const artBonus = this._activeSkillBonus(skill);
-    const bonus = adeptBonus + artBonus;
-    const tag = `${adeptBonus ? RL("AdeptTag", { n: adeptBonus }) : ""}${artBonus ? RL("ArticulationTag", { n: artBonus }) : ""}`;
+    const spu = (skill.system.rating ?? 0) > 0 ? this._spuDice(skill) : 0;   // trained only (Shadowtech p.52)
+    const bonus = adeptBonus + artBonus + spu;
+    const tag = `${adeptBonus ? RL("AdeptTag", { n: adeptBonus }) : ""}${artBonus ? RL("ArticulationTag", { n: artBonus }) : ""}${spu ? ` +${spu} Math SPU` : ""}`;
     // A language IS a Specialization (SR2E p.74), so the rating you roll to
     // speak it is the derived one, not the number bought. Everything else rolls
     // its rating directly.
@@ -1657,7 +1666,8 @@ export class SR2EActor extends Actor {
     // qualifies. Skillwires only bar the use of POOLS (core p.243), not passive
     // dice. _activeSkillBonus returns 0 for a knowsoft (knowledge/language).
     const artBonus = this._activeSkillBonus({ system: { category: chip?.system.category ?? "active" } });
-    const dicePool = base + artBonus;
+    const spu = this._spuDice({ name: soft.system.grantedSkill || soft.name, system: { category: chip?.system.category ?? "active" } });
+    const dicePool = base + artBonus + spu;
     // Skillwire-driven skills cannot use dice POOLS (Combat Pool, etc.; core
     // p.243) — the wires override the character's own reflexes. So pool dice are
     // NOT forwarded here, even if the roll dialog offered them.
@@ -1668,7 +1678,7 @@ export class SR2EActor extends Actor {
       { targetNumber, tnContext }) : null;
     return this.rollSuccessTest(Math.max(1, dicePool), targetNumber, {
       label: RL("Chipped", { name: family ? (chip.system.languageFamily || RL("LanguageFamily")) : chipName,
-        bonus: artBonus ? RL("ArticulationTag", { n: artBonus }) : "" }) + (center?.note ?? ""),
+        bonus: (artBonus ? RL("ArticulationTag", { n: artBonus }) : "") + (spu ? ` +${spu} Math SPU` : "") }) + (center?.note ?? ""),
       tnContext,
       ...(center ? { centeringReduction: center.reduction } : {}),
       karmaDice: options.karmaDice, miscDice: options.miscDice, miscLabel: options.miscLabel
@@ -3429,8 +3439,8 @@ export class SR2EActor extends Actor {
     } else if (this.type === "character") {
       dice = this.system.cyberdeck?.mpcp ?? 0;
       if (dice <= 0) return ui.notifications.warn(`${this.name} has no cyberdeck to resist in the Matrix.`);
-      const computer = this.items.find(i => i.type === "skill" && i.name.toLowerCase() === "computer");
-      tn = Math.max(2, computer?.system?.rating ?? 4);
+      const computer = computerSkillOf(this);
+      tn = Math.max(2, computer.item || computer.rating > 0 ? computer.rating : 4);
       monitorLabel = RL("MonitorPersona");
       applyDamage = async (boxes) => {
         const cm = this.system.matrixPersona.condition;
@@ -3531,10 +3541,10 @@ export class SR2EActor extends Actor {
       return ui.notifications.warn("Choose a target host/node for the system operation.");
     }
     // Computer Skill Test (defaults to Intelligence at +4 TN if untrained).
-    const computer = this.items.find(i => i.type === "skill" && i.name.toLowerCase() === "computer");
+    const computer = computerSkillOf(this);
     let dice, defaultPenalty = 0;
-    if (computer?.system?.rating > 0) {
-      dice = computer.system.rating;
+    if (computer.rating > 0) {
+      dice = computer.rating;
     } else {
       dice = this.system.intelligence?.value ?? 1;
       defaultPenalty = 4; // untrained Skill Web default (p.84)

@@ -15,20 +15,22 @@ import { recordEvent, eventsOf } from "./claims.mjs";
 import { claimId } from "./rules/claim-rules.mjs";
 import { coreDinabProblem, loadingTerms, loadProblems } from "./rules/vr2-frames.mjs";
 import { enqueueAttack } from "./engagement.mjs";
+import { computerSkillOf } from "./data/actor-data.mjs";
 
 const esc = (s) => foundry.utils.escapeHTML(String(s ?? ""));
 const skillOf = (actor, re) => actor?.items.find(i => i.type === "skill" && re.test(i.name))?.system?.rating ?? 0;
-const computerOf = (actor) => skillOf(actor, /^computer$/i);
+const computerOf = (actor) => computerSkillOf(actor).rating;
 /**
  * The skill a programmer rolls (p.100): Computer, or its Software concentration / Matrix Programming specialization
  * where higher. The rating caps (p.98, p.101) and team size (p.102) stay on Computer itself.
  */
 function programmingSkillOf(actor) {
   const c = actor?.items.find(i => i.type === "skill" && /^computer$/i.test(i.name))?.system;
-  if (!c) return 0;
+  if (!c) { const chip = computerSkillOf(actor).rating; return chip > 0 ? chip + (actor._passiveSkillDice?.("computer") ?? 0) : 0; }
   // Each tier with its own passive dice (Improved Ability, Enhanced Articulation, a reflex recorder; Shadowtech p.27,
   // p.34) before the best is taken and before a team's average (p.102).
   const plus = (rating, tier) => (rating > 0 ? rating + (actor._passiveSkillDice?.("computer", tier) ?? 0) : 0);
+  if (c._subRatingsSuppressed) return plus(c.rating ?? 0, "base");   // a chip supplies the skill: no own sub-ratings
   const conc = /software/i.test(c.concentration?.name ?? "") ? plus(c.concentration.rating ?? 0, "concentration") : 0;
   const spec = /matrix programming/i.test(c.specialization?.name ?? "") ? plus(c.specialization.rating ?? 0, "specialization") : 0;
   return Math.max(plus(c.rating ?? 0, "base"), conc, spec);

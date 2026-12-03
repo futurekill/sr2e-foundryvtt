@@ -1308,6 +1308,13 @@ threshold keeps its monthly overhead; "frequent" → tick the vehicle in the Adv
 - [ ] Roll Electronics (rating 4): the dialog offers Task Pool dice, at most 4; Firearms offers none; a Knowledge and a B/R skill offer it.
 - [ ] Spend 2: the pool shows 0/2; Reset Pools (or the next Combat Turn) brings it back.
 
+## Math SPU, encephalon, Multiple Improvements — `sr2e.r2-advanced` batch
+Automated: encephalon Intelligence and Task dice, the Computer chip via the encephalon, the dice move and the spent
+carry, SPU dice, the optional rule, core vs VR2.0, each removal re-prepared.
+- [ ] VR2.0: encephalon Level 3 on Int 4 → Int 6 (tooltip names it); TkP shows; slot a Computer chip 6 with no
+  skillwires → the Hacking Pool grows by the encephalon's dice, TkP shrinks.
+- [ ] Math SPU 4: a Computer test rolls +2 dice (label "+2 Math SPU"); Firearms +0.
+
 ## Rigger 2 remote-control networks (Part 5a) — `sr2e.r2-advanced` batch
 Automated: subscribe/affiliate limits, connect, jump/return, modes, commands, jacking out; the chase (operator acts, Pilot
 dice, a jump makes a reserved roll stale); dump shock (deck deletion → effect, card, Stun once, Willpower re-times);

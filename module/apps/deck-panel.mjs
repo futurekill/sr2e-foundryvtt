@@ -5,7 +5,7 @@
  */
 import * as RCX from "../rc-net.mjs";
 import { netOf, rc, vKey, deckFlux, droneModeOf, primaryOf, rigEligible, ivisBalance, hasIvisMaster, ivisPaths, nmpDice } from "../rc-net.mjs";
-import { deckLimits, SKILL_SUCCESS_TABLE, comprehensionTest, groupPilot, ivisSplit, ccssMode, ccssComponentRefusal, ccssPerceptionTn, vigilanceCount, ccssNextStep, ccssEncrypted } from "../rules/drone-rules.mjs";
+import { SKILL_SUCCESS_TABLE, comprehensionTest, groupPilot, ivisSplit, ccssMode, ccssComponentRefusal, ccssPerceptionTn, vigilanceCount, ccssNextStep, ccssEncrypted } from "../rules/drone-rules.mjs";
 import { RL } from "../util/roll-label.mjs";
 import { r2Option } from "../vehicle-mode.mjs";
 import { fluxRange } from "../rules/vehicle-sensor-rules.mjs";

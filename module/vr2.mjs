@@ -20,7 +20,7 @@ import { isVR2, utilityOptionsOn, topologyOn } from "./vr2-mode.mjs";
 import { reachable, scopeOf, seedTally, carryAmount, LOGON_OPS, jackpointKind, halveUp, disconnectTarget, forgetSeconds,
   isNetworkMove, redirectTN, satLocateTN, SATLINK_CONDITIONS } from "./rules/vr2-grids.mjs";
 import { defenseTN, skulkTally, limitAllows } from "./rules/vr2-options.mjs";
-import { programUnusable } from "./data/actor-data.mjs";
+import { programUnusable, computerSkillOf } from "./data/actor-data.mjs";
 import { programKey, traceTally, traceFactor, expertDice, isProactive, blackDamage, restoreState, restorePoints } from "./rules/vr2ic-rules.mjs";
 import * as Y from "./vr2ic.mjs";
 import { isCardResolved } from "./astral-combat.mjs";
@@ -441,9 +441,9 @@ export function vr2LocateSatellite(actor) {
     if (!pick) return;
     const sat = sync(pick.sat);
     const tn = satLocateTN({ condition: pick.condition, badWeather: pick.badWeather, dish });
-    const computer = actor.items.find(i => i.type === "skill" && i.name.toLowerCase() === "computer");
-    const trained = (computer?.system?.rating ?? 0) > 0;
-    const res = await actor.rollSuccessTest((trained ? computer.system.rating : (actor.system.intelligence?.value ?? 1)) + (actor._passiveSkillDice?.("computer") ?? 0), tn + (trained ? 0 : 4), {
+    const computer = computerSkillOf(actor);
+    const trained = computer.rating > 0;
+    const res = await actor.rollSuccessTest((trained ? computer.rating : (actor.system.intelligence?.value ?? 1)) + (actor._passiveSkillDice?.("computer") ?? 0), tn + (trained ? 0 : 4), {
       label: RL("LocateSatellite", { name: sat?.name ?? "satellite", tn }), tnContext: skillTnContext("computer"),
       poolDice: pick.hacking ? { hacking: pick.hacking } : undefined });
     if (!res) return;
@@ -747,7 +747,7 @@ async function systemTestNow(actor, host, operation, opts) {
   // Jackpoint Access modifier (p.28–29), every Access Test; a console halves Access and Security Value, rounded up.
   // A frame is already on the host: the decker's jackpoint plays no part in its tests.
   const jk = conn && !ctx && op.subsystem === "access" ? jackpointKind(connJackpoint(actor).kind) : null;
-  const computer = actor.items.find(i => i.type === "skill" && i.name.toLowerCase() === "computer");
+  const computer = computerSkillOf(actor);
   const sub = op.subsystem === "targeted" ? (opts.subsystem || "files") : op.subsystem;
   const subsystem = jk?.halve ? halveUp(host.system.subsystemRating(sub)) : host.system.subsystemRating(sub);
   const jackAccess = jk?.access ?? 0;
@@ -766,11 +766,11 @@ async function systemTestNow(actor, host, operation, opts) {
   const dinab = !!opts.dinab || coreDinab;
   if (coreDinab && !(icon.system.dinabLeft > 0)) return ui.notifications.warn(`${icon.name}'s core has no DINAB left.`);
   if (dinab && !coreDinab && !dinabLeft(utilityItem)) return ui.notifications.warn(`No ${op.utility ?? "utility"} with DINAB left is loaded.`);
-  const trained = smart || dinab || (computer?.system?.rating ?? 0) > 0;
+  const trained = smart || dinab || computer.rating > 0;
   // A decker's own Computer test takes the passive dice (Improved Ability, Enhanced Articulation, a reflex recorder);
   // a frame's DINAB doesn't (it is not the decker's skill).
   const dice = smart && !dinab ? (icon.system.dinab ?? 0) : coreDinab ? icon.system.dinabLeft : dinab ? dinabLeft(utilityItem)
-    : (trained ? computer.system.rating : (actor.system.intelligence?.value ?? 1)) + (actor._passiveSkillDice?.("computer") ?? 0);
+    : (trained ? computer.rating : (actor.system.intelligence?.value ?? 1)) + (actor._passiveSkillDice?.("computer") ?? 0);
   const utility = utilityItem ? programRating(utilityItem) : 0;
   // Untrained: the Skill Web default to Intelligence, +4 TN (core p.84).
   // A Graceful Logoff with trace IC locating is harder by each trace's rating (p.45).
@@ -1110,7 +1110,7 @@ async function promptAttack(actor, target, ms, icon = actor, ctx = null) {
 }
 
 /** The decker's Computer skill rating (0 untrained), as an attack's Shield TN (p.100). */
-const computerOf = (actor) => actor.items.find(i => i.type === "skill" && i.name.toLowerCase() === "computer")?.system?.rating ?? 0;
+const computerOf = (actor) => computerSkillOf(actor).rating;
 
 /**
  * A VR2.0 Matrix attack by a decker (attack utility, attribute utility or improvised) or

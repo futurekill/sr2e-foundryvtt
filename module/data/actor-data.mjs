@@ -24,13 +24,13 @@ import { programmingState } from "../programming.mjs";
 import { foldDeck, programKey, liveOpen, restoreState } from "../rules/vr2ic-rules.mjs";
 import { foldCym, cymWillpower, band, cymSocial, magicSurcharge, perPoint, overflowMax } from "../rules/cym-rules.mjs";
 import { isReflexEnhancer, socialModifiers, wareRule, physicalLimbs, sourcesOf, fullCyberlimbs, muscleFactor, pumpEfficiency, cyberPositions, MUSCLE } from "../rules/ware-rules.mjs";
-import { isVR2, variableLTGOn } from "../vr2-mode.mjs";
+import { isVR2, variableLTGOn, multipleImprovementsOn } from "../vr2-mode.mjs";
 import { frameAttrLosses, coreDinabLeft, skCondition } from "../rules/vr2-frames.mjs";
 import { shifted } from "../rules/vr2-grids.mjs";
 import { effectChanges, changeIsAdd } from "../effects-compat.mjs";
 import { elementalHolderOf } from "../elementals.mjs";
 import { substancesOf, workingImplant, drugsInForce } from "../drugs.mjs";
-import { vr2HackingPool, astralCombatPool, totalWoundPenalty, compensatedWoundPenalty, overstressPenalty, mpcpMaxRating, MPCP_OVERLOAD_TN, personaAttribute, icReactionBase, alertAdjustedRating, astralReaction, skillsoftMemory, skillwireCapacity, wornArmorTotals, heavyArmorPoolPenalty, reactionBase, unarmedDamageCode, derivedItemCost, naturalAttribute, spiritAttributes, languageSkillRatings, karmaPoolCapacity, karmaPoolAvailable, improvedAbilitySkill, cappedImprovedAbilityDice, adeptPowerBudget, adeptPowerKey, combatSenseDice, icInitiativeDice, icClass, secondhandDead, taskPoolDice, racialProfile } from "../rules/sr2e-rules.mjs";
+import { vr2HackingPool, astralCombatPool, totalWoundPenalty, compensatedWoundPenalty, overstressPenalty, mpcpMaxRating, MPCP_OVERLOAD_TN, personaAttribute, icReactionBase, alertAdjustedRating, astralReaction, skillsoftMemory, skillwireCapacity, wornArmorTotals, heavyArmorPoolPenalty, reactionBase, unarmedDamageCode, derivedItemCost, naturalAttribute, spiritAttributes, languageSkillRatings, karmaPoolCapacity, karmaPoolAvailable, improvedAbilitySkill, cappedImprovedAbilityDice, adeptPowerBudget, adeptPowerKey, combatSenseDice, icInitiativeDice, icClass, secondhandDead, taskPoolParts, racialProfile, encephalonIntelligence, vr2PoolIntelligence, carrySpent } from "../rules/sr2e-rules.mjs";
 
 /**
  * VR2.0 ASIST settings shared by a gear cyberdeck, a cranial deck and the actor's
@@ -845,6 +845,7 @@ export class CharacterData extends SR2EDataModel {
    */
   _applySkillsofts() {
     this.chippedSkills = [];
+    this.computerChip = 0;   // the best fitting Computer activesoft's rating (VR2.0 p.19)
     // Vehicle activesofts run by an encephalon without skillwires (Rigger 2 p.17): ONLY while rigging, so they're
     // kept apart and read by _vehicleSkill in rigged mode, never applied as skills.
     this.encephalonChips = [];
@@ -893,7 +894,7 @@ export class CharacterData extends SR2EDataModel {
         if (declared > 0) chipjacks += declared;
         else if (n.includes("chipjack")) chipjacks++;
         if (n.includes("datajack")) datajacks++;
-        if (i.system.wareRule === "encephalon") encephalon = true;
+        if (i.system.wareRule === "encephalon" && !secondhandDead(i)) encephalon = true;
         if (n.includes("skillwire")) skillwires = Math.max(skillwires, skillwireCapacity(i.name, i.system.rating || 0, i.system.skillwirePlus));
         const m = /(\d[\d,]*)\s*mp/i.exec(i.name);
         if (m) memCapacity += parseInt(m[1].replace(/,/g, ""), 10);
@@ -929,8 +930,12 @@ export class CharacterData extends SR2EDataModel {
         this.encephalonChips.push({ name, rating, softId: soft.id, softName: soft.name });
         continue;
       }
-      if (!fits) { soft.system._overBudget = true; continue; }
-      if (cat === "active") activeUsed += rating;
+      // VR2.0 p.19: with an encephalon, a Computer activesoft used for decking needs no skillwires (and no budget).
+      const viaEnc = !fits && cat === "active" && encephalon && rating > 0 && isVR2() && name.toLowerCase() === "computer";
+      if (viaEnc) soft.system._viaEncephalon = true;
+      if (!fits && !viaEnc) { soft.system._overBudget = true; continue; }
+      if (cat === "active" && !viaEnc) activeUsed += rating;
+      if (cat === "active" && name.toLowerCase() === "computer") this.computerChip = Math.max(this.computerChip, rating);
       memUsed += skillsoftMemory(cat, rating);
       // A DataSoft is a data library and grants no skill (p.243), whatever a
       // stale grantedSkill says.
@@ -948,7 +953,10 @@ export class CharacterData extends SR2EDataModel {
         // same skill would otherwise record the FIRST chip's rating as the
         // "natural" one in the badge tooltip. `_chipped` is cleared at the top
         // of this method, so it can only be set by an earlier chip in this pass.
-        if (!existing.system._chipped) existing.system._nativeRating = existing.system.rating;
+        const again = !!existing.system._chipped;
+        if (!again) existing.system._nativeRating = existing.system.rating;
+        // Two chips for one skill: the higher runs, whatever their order.
+        if (again && rating <= existing.system.rating) continue;
         existing.system._chipped = true;
         existing.system._chipSource = soft.name;
         existing.system.rating = rating;
@@ -1002,7 +1010,7 @@ export class CharacterData extends SR2EDataModel {
     this.skillsoft = {
       skillwiresRating: skillwires, activeUsed,
       accessPorts: chipjacks + datajacks, knowAccess,
-      memCapacity, memUsed
+      memCapacity, memUsed, encephalon
     };
   }
 
@@ -1111,6 +1119,23 @@ export class CharacterData extends SR2EDataModel {
   }
 
   /**
+   * The highest WORKING level of each rated implant the decking rules read (Shadowtech p.23, p.49, p.52): installed,
+   * implants working, bioware undamaged, not a failed second-hand part. Assigned every prepare.
+   * @private
+   */
+  _wareLevels() {
+    const out = { encephalon: { rating: 0, name: "" }, cerebralBooster: { rating: 0, name: "" }, mathSpu: { rating: 0, name: "" } };
+    const key = { "encephalon": "encephalon", "cerebral-booster": "cerebralBooster", "math-spu": "mathSpu" };
+    for (const i of this.parent?.items ?? []) {
+      if (!["cyberware", "bioware"].includes(i.type) || !workingImplant(this.parent, i) || secondhandDead(i)) continue;
+      const k = key[i.system.wareRule ?? wareRule(i.flags, sourceOf(i))];   // bioware derives no wareRule field
+      const r = Number(i.system.rating) || 0;
+      if (k && r > out[k].rating) out[k] = { rating: r, name: i.name };
+    }
+    return out;
+  }
+
+  /**
    * Collect attribute/initiative/essence modifiers from installed cyberware,
    * bioware, and adept powers.
    * @param {{isAwakened:boolean}} opts isAwakened captured from `magic.type` at the
@@ -1122,6 +1147,7 @@ export class CharacterData extends SR2EDataModel {
    * @private
    */
   _collectItemModifiers({ isAwakened = false } = {}) {
+    this.wareLevels = this._wareLevels();
     const mods = {
       body: 0, quickness: 0, strength: 0,
       charisma: 0, intelligence: 0, willpower: 0,
@@ -1274,6 +1300,9 @@ export class CharacterData extends SR2EDataModel {
         }
       }
     }
+    // Encephalon Intelligence (Shadowtech p.49; a general bonus, user ruling D5): from its level, not attributeMods.
+    const encInt = encephalonIntelligence(this.wareLevels.encephalon.rating);
+    if (encInt) { mods.intelligence += encInt; mods.sources.intelligence.push({ name: this.wareLevels.encephalon.name, value: encInt }); }
     // Bioware total stays UNROUNDED (locked decision) — same raw summation as the
     // pure `bodyIndexTotal` helper, so model == helper. The sheet rounds for display.
     mods.bodyIndex = biowareRaw;
@@ -1521,7 +1550,8 @@ export class CharacterData extends SR2EDataModel {
         if (formMod) named.push({ name: game.i18n.localize(this.shapeshifter.form === "animal" ? "SR2E.Shapeshift.FormAnimal" : "SR2E.Shapeshift.FormHuman"), value: formMod });
         if (this._mbwLoss?.[attr] > 0) named.push({ name: "CCSS (permanent)", value: -this._mbwLoss[attr] });
         if (this._permLoss?.[attr] > 0) named.push({ name: "Permanent damage", value: -this._permLoss[attr] });
-        named.push(...(aeSources[attr] ?? []), ...(mods.sources?.[attr] ?? []));
+        // Additive effects and item mods are the "improvements" VR2.0's Multiple Improvements rule picks from (p.19).
+        named.push(...[...(aeSources[attr] ?? []), ...(mods.sources?.[attr] ?? [])].map(e => ({ ...e, improvement: true })));
         // Anything left over — a non-additive effect (override/multiply) or an
         // unknown contributor — folds into one honest "other" line, so base +
         // every listed source ALWAYS equals the shown value.
@@ -1654,15 +1684,11 @@ export class CharacterData extends SR2EDataModel {
       applyPool(this.dicePools.control, naturalReaction + 2 * this.vehicleControlRig);
     } else applyPool(this.dicePools.control, 0);
 
-    // Task Pool (5a.0): from WORKING implants only, under Rigger 2; assigned both ways (0 otherwise).
-    let encephalon = 0, cerebralBooster = 0;
-    if (isRigger2()) for (const i of this.parent?.items ?? []) {
-      if (!["cyberware", "bioware"].includes(i.type) || !workingImplant(this.parent, i)) continue;
-      const rule = i.system.wareRule ?? wareRule(i.flags, sourceOf(i));   // bioware derives no wareRule field
-      if (rule === "encephalon") encephalon = Math.max(encephalon, Number(i.system.rating) || 0);
-      if (rule === "cerebral-booster") cerebralBooster = Math.max(cerebralBooster, Number(i.system.rating) || 0);
-    }
-    if (this.dicePools.task) applyPool(this.dicePools.task, taskPoolDice({ encephalon, cerebralBooster }));
+    // Task Pool (5a.0): from WORKING implants only, under Rigger 2 or VR2.0. Its maximum is set in
+    // _calculateHackingPool (the encephalon's dice may move there, VR2.0 p.19); the parts are kept for it.
+    const W = this.wareLevels ?? this._wareLevels();
+    this._taskParts = isRigger2() || isVR2()
+      ? taskPoolParts({ encephalon: W.encephalon.rating, cerebralBooster: W.cerebralBooster.rating }) : { encephalon: 0, booster: 0 };
   }
 
   /**
@@ -1672,13 +1698,33 @@ export class CharacterData extends SR2EDataModel {
    * @private
    */
   _calculateHackingPool() {
+    const task = this.dicePools.task, hack = this.dicePools.hacking;
+    const parts = this._taskParts ?? { encephalon: 0, booster: 0 };
+    const spentOf = (p) => p?.max > 0 ? Math.max(0, p.max - p.value) : 0;
+    const taskSpent = spentOf(task), hackSpent = spentOf(hack), storedTaskMax = task?.max ?? 0;
     const mpcp = this.cyberdeck?.mpcp ?? 0;
-    if (!(mpcp > 0)) return applyPoolMax(this.dicePools.hacking, 0);
-    // Rigger 2 p.16: a rigger decking loses dice equal to the VCR level, unless a decker datajack or the VCR is off.
-    const rigCut = isRigger2() && !this.deckerJack ? (this.vehicleControlRig ?? 0) : 0;
-    if (isVR2()) return applyPoolMax(this.dicePools.hacking, Math.max(0, vr2HackingPool(this.intelligence.value, mpcp) - rigCut));
-    const computerSkill = this.parent?.items?.find(i => i.type === "skill" && i.name.toLowerCase() === "computer")?.system.rating ?? 0;
-    applyPoolMax(this.dicePools.hacking, Math.max(0, computerSkill + this.reaction.value - rigCut));
+    const spuHalf = Math.floor((this.wareLevels?.mathSpu.rating ?? 0) / 2);   // Shadowtech p.52
+    // VR2.0 p.19: with a Computer chip at or above the AUTHORED native skill, the encephalon's Task dice move to the
+    // Hacking Pool — only when that pool exists (the same MPCP test), or the dice would be lost.
+    const native = Number(this.parent?.items?.find(i => i.type === "skill" && i.name.toLowerCase() === "computer")?._source?.system?.rating) || 0;
+    const moved = isVR2() && mpcp > 0 && parts.encephalon > 0 && (this.computerChip ?? 0) > 0 && this.computerChip >= native ? parts.encephalon : 0;
+    this.hackingParts = { moved, spuHalf, intelligence: null, multiple: false };
+    if (task) applyPoolMax(task, parts.encephalon + parts.booster - moved);
+    if (!(mpcp > 0)) applyPoolMax(hack, 0);
+    else {
+      // Rigger 2 p.16: a rigger decking loses dice equal to the VCR level, unless a decker datajack or the VCR is off.
+      const rigCut = isRigger2() && !this.deckerJack ? (this.vehicleControlRig ?? 0) : 0;
+      if (isVR2()) {
+        const multiple = multipleImprovementsOn();
+        const improvements = (this.attributeSources?.intelligence ?? []).filter(e => e.improvement).map(e => e.value);
+        const int = vr2PoolIntelligence({ value: this.intelligence.value, improvements, spuHalf, multiple });
+        Object.assign(this.hackingParts, { intelligence: int, multiple });
+        applyPoolMax(hack, Math.max(0, vr2HackingPool(int, mpcp) - rigCut) + moved);
+      } else applyPoolMax(hack, Math.max(0, computerSkillOf(this).rating + this.reaction.value + spuHalf - rigCut));
+    }
+    // Spent dice follow a move (VR2.0 p.19): what no longer fits in the shrunk pool stays spent in the other one.
+    if (moved) carrySpent(task, hack, taskSpent, moved);
+    else if (parts.encephalon && storedTaskMax + parts.encephalon === task?.max) carrySpent(hack, task, hackSpent, parts.encephalon);
   }
 
   /**
@@ -2749,4 +2795,15 @@ export class FrameData extends SR2EDataModel {
     // Core DINAB left (§5): one point per failed run, worn on this frame.
     this.dinabLeft = coreDinabLeft(this.dinab, this.parent?.flags?.sr2e?.coreDinabWear, upload);
   }
+}
+
+/**
+ * The Computer skill a decker rolls: the skill item (a slotted chip already overwrote its rating) or, with no item, a
+ * chipped Computer (skillwires, or an encephalon under VR2.0 p.19). `actor` is an Actor or its system data.
+ */
+export function computerSkillOf(actor) {
+  const sys = actor?.system ?? actor;
+  const item = sys?.parent?.items?.find(i => i.type === "skill" && i.name.toLowerCase() === "computer");
+  const chips = (sys?.chippedSkills ?? []).filter(c => c.name.toLowerCase() === "computer" && c.system?.category === "active");
+  return { rating: Math.max(Number(item?.system?.rating) || 0, ...chips.map(c => Number(c.system?.rating) || 0)), item: item ?? null };
 }
