@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.178.0 — 2026-12-03
+
+### Changed — one Karma writer (docs/archive/plans/PLAN-karma-writer.md)
+- **Every Karma Pool spend is now written by the active GM**, in one queue for the whole world: card rerolls, Avoid
+  Disaster, bought successes, Karma dice, refreshes and the Team Karma Pool. Two spends that both see your last point
+  can no longer both land. A GM must be connected to spend Karma (as for vehicle damage).
+- **Karma dice are paid before the roll**, not after it.
+- **A test that decides something is closed first, then read.** A Driving Test, a spell or Net resistance, an astral
+  or Matrix attack, a Matrix maneuver, a vehicle ram, Missile Parry, a missile miss, a second-hand cyberware failure,
+  a treatment, a programming period and the other resolvers read the test's FINAL successes when they close it: a
+  Karma spend either lands before the close (and counts) or is refused. Before, a spend could land after the result
+  was applied, and a Matrix maneuver ignored Karma on the maneuver test. A second Resolve on a Driving Test now resumes
+  the stored result (one card, no new Stress) instead of warning.
+- **Team Karma Pool** is now stored as its value plus the points drawn this encounter. The sheet shows
+  "available / full". The GM macro has a **Refresh** button. Your existing pool is converted at the first load (the
+  points characters hold now are counted as drawn).
+
+### Fixed — Karma Pool refresh (core p.191)
+- The Karma Pool returns **once per encounter**: at the end of combat and with the Refresh Karma Pool macro. A combat
+  action or round refresh (Combat Pool, Magic Pool…) and the sheet's **Reset Pools** button no longer give back spent
+  Karma.
+- The **Team Karma Pool refreshes each encounter** too (p.191): points drawn and not used return to it; a drawn point
+  that bought a success is gone. It refreshes at the end of combat and from the macros.
+
 ## 0.177.0 — 2026-12-03
 
 ### Added — decking implants (Shadowtech p.49, p.52; VR2.0 p.18–19; docs/PLAN-math-spu-hacking-pool.md)

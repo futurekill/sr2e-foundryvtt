@@ -15,6 +15,7 @@
  * posted. Tests that decided an exchange are closed to Karma via
  * `flags.sr2e.closesTests`. Legacy `flags.sr2e.astral` cards are untouched.
  */
+import { closeTestForKarma } from "./karma.mjs";
 import { weaponUsable, isDualNaturedSys, shapeshifterAstral } from "./rules/shapeshift-rules.mjs";
 import { targetTokens } from "./targeting.mjs";
 import { astralProfile, meleeOutcome, netToSteps, testTotalSuccesses, successesFromSource, cleanMissSuccesses } from "./rules/sr2e-rules.mjs";
@@ -105,15 +106,10 @@ function liveSuccesses(testMessageId, fallback) {
   return st ? testTotalSuccesses(st) : (fallback ?? 0);
 }
 
-/** Close tests to Karma: re-render them where we may, and record it either way. */
-async function closeTests(ids) {
+/** Close tests to Karma in the one Karma queue (docs/archive/plans/PLAN-karma-writer.md 4); the record message is kept either way. */
+async function closeTests(ids, resolverCardId = null) {
   for (const id of ids.filter(Boolean)) {
-    const m = game.messages.get(id);
-    const st = m?.flags?.sr2e?.test;
-    if (!st || st.closed || !m.canUserModify(game.user, "update")) continue;
-    const { renderSuccessTestCard } = await import("./documents/actor.mjs");
-    const next = { ...st, closed: true };
-    await m.update({ content: renderSuccessTestCard(next), "flags.sr2e.test": next });
+    await closeTestForKarma(id, { resolverCardId }).catch(err => console.warn("SR2E | astral close", id, err.message));
   }
 }
 
@@ -295,10 +291,13 @@ export async function astralDefend(message, choice = {}) {
       karmaDice: choice.karmaDice
     });
     if (!defense) return;
-    // The attacker may have spent Karma while this dialog was open: the live
-    // total decides, and it is final from here on.
-    const atk = liveSuccesses(state.testMessageId, successesAtStart);
-    const { winner, net } = meleeOutcome(atk, defense.successes ?? 0);
+    // Both tests close in the one Karma queue and THEIR totals decide (a spend landed first is counted, a later one
+    // refused — docs/archive/plans/PLAN-karma-writer.md 4, r4 #3). The defender closes the attacker's test through this card.
+    const atkC = await closeTestForKarma(state.testMessageId, { resolverCardId: message.id });
+    const atk = atkC.test ? atkC.successes : successesAtStart;
+    const defC = await closeTestForKarma(defense.testMessageId);
+    const defS = defC.test ? defC.successes : (defense.successes ?? 0);
+    const { winner, net } = meleeOutcome(atk, defS);
     const closes = [state.testMessageId, defense.testMessageId];
     if (winner === "defender" && choice.fullDefense) {
       return finishExchange(message, state, { miss: true, closes,
@@ -309,7 +308,7 @@ export async function astralDefend(message, choice = {}) {
       return finishExchange(message, state, {
         loser: defender, winnerName: state.attackerName, net, damage: state.damage,
         damageType: state.damageType, closes, fullDefense: !!choice.fullDefense, strikerSuccesses: atk,
-        summary: `${state.attackerName} hits ${defender.name} (${atk} vs ${defense.successes}).`
+        summary: `${state.attackerName} hits ${defender.name} (${atk} vs ${defS}).`
       });
     }
     if (!attacker) {
@@ -319,7 +318,7 @@ export async function astralDefend(message, choice = {}) {
     return finishExchange(message, state, {
       loser: attacker, winnerName: defender.name, riposte: true, net, damage: prof.damage,
       damageType: prof.kind === "spirit" ? "physical" : (choice.damageType === "stun" ? "stun" : "physical"),
-      closes, summary: `${defender.name} counterstrikes ${state.attackerName} (${defense.successes} vs ${atk}).`
+      closes, summary: `${defender.name} counterstrikes ${state.attackerName} (${defS} vs ${atk}).`
     });
   } finally { IN_FLIGHT.delete(message.id); }
 }
@@ -347,12 +346,15 @@ export async function astralResist(message, choice = {}) {
     });
     if (!res) return;
     const closes = [res.testMessageId];
+    // The resistance test's FINAL dice and total, from its close in the one Karma queue (r4 #3).
+    const fin = await closeTestForKarma(res.testMessageId);
+    const finDice = fin.test?.dice ?? res.dice ?? [];
     let outcome;
-    const poolHits = cleanMissSuccesses(res.dice ?? [], "astral");   // + Threat dice (p.187)
+    const poolHits = cleanMissSuccesses(finDice, "astral");   // + Threat dice (p.187)
     if (st.fullDefense && poolHits > st.strikerSuccesses) {
-      outcome = `Clean miss — ${poolHits} ${successesFromSource(res.dice ?? [], "threat") ? "Astral Pool / Threat" : "Astral Pool"} success${poolHits === 1 ? "" : "es"} beat the attacker's ${st.strikerSuccesses} (Full Defense).`;
+      outcome = `Clean miss — ${poolHits} ${successesFromSource(finDice, "threat") ? "Astral Pool / Threat" : "Astral Pool"} success${poolHits === 1 ? "" : "es"} beat the attacker's ${st.strikerSuccesses} (Full Defense).`;
     } else {
-      const idx = STAGES.indexOf(st.level) - netToSteps(res.successes ?? 0);
+      const idx = STAGES.indexOf(st.level) - netToSteps(fin.test ? fin.successes : (res.successes ?? 0));
       if (idx < 0) outcome = "Damage fully resisted.";
       else {
         const boxes = [1, 3, 6, 10][idx];

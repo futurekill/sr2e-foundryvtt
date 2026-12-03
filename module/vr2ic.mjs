@@ -8,6 +8,7 @@
  * active GM's client, each with a `seq`. Players' clients create REQUESTS; the sequencer
  * admits or refuses them. Monitors and IC are changed only there.
  */
+import { closeTestForKarma } from "./karma.mjs";
 import { serverNow, freshServerNow } from "./server-clock.mjs";
 import { recordEvent, eventsOf, once } from "./claims.mjs";
 import { foldVr2Ic, liveOpen, grayTN, mpcpLoss, tarWins, programKey, locationTurns, datatrailTurns, openBoundary,
@@ -15,7 +16,7 @@ import { foldVr2Ic, liveOpen, grayTN, mpcpLoss, tarWins, programKey, locationTur
          isProactive, cascadeOutcomes, cascadeBonus, partyBudget, parseIcKey, iconKeyOf, constructBudget, THREAT_CAP,
          isDeckKey, isActorKey, parseAttackerKey, hogPoints, hogPurgeTN, hogTarget, slowActionsLost, trackLocks, evaluateLoss } from "./rules/vr2ic-rules.mjs";
 import { icClass } from "./rules/sr2e-rules.mjs";
-import { dumpShockDamage, systemTestVerdict, matrixCombatOutcome, damageBoxes, testTotalSuccesses, MATRIX_MONITOR_MAX } from "./rules/sr2e-rules.mjs";
+import { dumpShockDamage, systemTestVerdict, matrixCombatOutcome, damageBoxes, MATRIX_MONITOR_MAX } from "./rules/sr2e-rules.mjs";
 import { SR2ESuccessRoll } from "./dice/sr2e-roll.mjs";
 import { commitDamage } from "./drugs.mjs";
 import { isVR2, topologyOn } from "./vr2-mode.mjs";
@@ -371,14 +372,8 @@ async function freezeBlack(actor, card, connN, { legacy = false } = {}) {
     const { addWear } = await import("./vr2.mjs");
     await addWear(actor, { itemId: sh.itemId, loadGen: sh.loadGen ?? 0 }, card);
   }
-  const tm = game.messages.get(st.testMessageId), test = tm?.flags?.sr2e?.test;
-  if (test && !test.closed) {
-    const { renderSuccessTestCard } = await import("./documents/actor.mjs");
-    const next = { ...test, closed: true };
-    await tm.update({ content: renderSuccessTestCard(next), "flags.sr2e.test": next });
-  }
-  // An area attack's count is frozen per card (part 5b); else the closed test's total.
-  const successes = st.areaSuccesses ?? (test ? testTotalSuccesses(game.messages.get(st.testMessageId).flags.sr2e.test) : (st.successes ?? 0));
+  // An area attack's count is frozen per card (part 5b); else the closed test's total (the one Karma queue).
+  const successes = await freezeSuccesses(st);
   const net = Math.max(0, successes - (sh?.successes ?? 0));
   if (net <= 0) {
     await fact(actor, `ack:attack:${card}`, { type: "ack", target: `attack:${card}`, outcome: { boxes: 0, shieldCancelled: true } });
@@ -835,12 +830,8 @@ export async function traceStart(actor, card) {
     const f = foldOf(actor), st = game.messages.get(card)?.flags?.sr2e?.matrix;
     if (!f.live?.admitted.some(a => a.card === card) || !st) return ui.notifications.warn("That trace attack isn't admitted on the live connection.");
     if (f.live.traces.some(t => t.icKey === st.icKey)) return ui.notifications.info("That trace is already locating.");
-    const tm = game.messages.get(st.testMessageId), test = tm?.flags?.sr2e?.test;
-    if (test && !test.closed) {
-      const { renderSuccessTestCard } = await import("./documents/actor.mjs");
-      await tm.update({ content: renderSuccessTestCard({ ...test, closed: true }), "flags.sr2e.test": { ...test, closed: true } });
-    }
-    const successes = test ? testTotalSuccesses(game.messages.get(st.testMessageId).flags.sr2e.test) : (st.successes ?? 0);
+    const closed = await closeTestForKarma(st.testMessageId);
+    const successes = closed.test ? closed.successes : (st.successes ?? 0);
     if (successes <= 0) return ui.notifications.info("The trace missed: still hunting.");
     const turns = locationTurns(successes);
     // The decker's own combat clock, only if they're actually fighting in one; else the manual clock.
@@ -861,14 +852,14 @@ export async function traceStart(actor, card) {
 
 // ── Part 5a: Track, Hog, Slow (docs/archive/plans/PLAN-vr2-part5.md §3–§5) ───────────────────────
 
-/** Close an attack card's test and return its successes as they stand (Karma included). */
+/**
+ * Close an attack card's test to Karma in the one Karma queue and return its FINAL successes (docs/archive/plans/PLAN-karma-writer.md
+ * 4). An area attack's count is frozen per card (part 5b). Runs on the GM (the sequencer): a leaf wait, no player.
+ */
 export async function freezeSuccesses(st) {
-  const tm = game.messages.get(st.testMessageId), test = tm?.flags?.sr2e?.test;
-  if (test && !test.closed) {
-    const { renderSuccessTestCard } = await import("./documents/actor.mjs");
-    await tm.update({ content: renderSuccessTestCard({ ...test, closed: true }), "flags.sr2e.test": { ...test, closed: true } });
-  }
-  return st.areaSuccesses ?? (test ? testTotalSuccesses(game.messages.get(st.testMessageId).flags.sr2e.test) : (st.successes ?? 0));
+  if (st.areaSuccesses != null) { if (st.testMessageId) await closeTestForKarma(st.testMessageId); return st.areaSuccesses; }
+  const closed = await closeTestForKarma(st.testMessageId);
+  return closed.test ? closed.successes : (st.successes ?? 0);
 }
 // ── Part 6a-0: Decoy (docs/archive/plans/PLAN-vr2-part6-frames.md; p.112) ─────────────────────
 

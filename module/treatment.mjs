@@ -8,12 +8,13 @@
  *      gear step (receipted on the item), then ONE patient update with the receipt `flags.sr2e.treated.<cardId>`.
  * Chat messages are documents, so no socket is involved (the system socket drops at this table — CLAUDE.md).
  */
+import { closeTestForKarma } from "./karma.mjs";
 import { enqueueAttack } from "./engagement.mjs";
 
 import { moneyWriterFor } from "./vehicle-customize.mjs";
 import { healingClockOn, reconcileHealing, clockState, commitStartHeld, stableHeld, physicalSlotBusy } from "./healing-clock.mjs";
 import { goldenHour } from "./rules/healing-clock-rules.mjs";
-import { testTotalSuccesses, magicLost } from "./rules/sr2e-rules.mjs";
+import { magicLost } from "./rules/sr2e-rules.mjs";
 import { permanentDamageDice } from "./permanent-damage.mjs";
 import { targetTokens } from "./targeting.mjs";
 import * as T from "./rules/treatment-rules.mjs";
@@ -225,25 +226,10 @@ export function renderTreatmentCard(tr) {
 
 // ── Apply (the medic's writer) ─────────────────────────────────────────────
 
-const TEST_QUEUES = new Map();
-/** Serialize Apply and Karma on one treatment test, on this client (PLAN 4). */
-function testQueue(id, fn) {
-  const prev = TEST_QUEUES.get(id) ?? Promise.resolve();
-  const next = prev.catch(() => {}).then(fn);
-  TEST_QUEUES.set(id, next.finally(() => { if (TEST_QUEUES.get(id) === next) TEST_QUEUES.delete(id); }));
-  return next;
-}
-
-/** Karma on a treatment test: only on the medic's writer, in the test's queue (applyKarmaToTest calls this). */
-export function treatmentKarmaGate(medic, message, fn) {
-  if (moneyWriterFor(medic)?.id !== game.user.id) {
-    ui.notifications.warn(`Karma on ${medic.name}'s treatment test is spent by ${medic.name}'s player (or the GM when they are away).`);
-    return null;
-  }
-  return testQueue(message.id, fn);
-}
-
-/** The card's Apply button: post the request with the exact total and close the test. */
+/**
+ * The card's Apply button: close the test to Karma in the one Karma queue FIRST and post the request with the total
+ * that close returned (docs/archive/plans/PLAN-karma-writer.md 4, r4 #4), so the GM's check sees the same total.
+ */
 export async function applyTreatment(card) {
   const tr = card?.flags?.sr2e?.treatment;
   if (!tr || tr.phase !== "rolled") return;
@@ -253,16 +239,15 @@ export async function applyTreatment(card) {
   if (writer?.id !== game.user.id) {
     return ui.notifications.warn(writer?.isGM ? "Only the GM can apply this now." : `${writer?.name ?? "The medic's player"} applies this treatment.`);
   }
-  const run = async () => {
-    const live = game.messages.get(card.id)?.flags?.sr2e?.treatment;
-    if (!live || live.phase !== "rolled" || requestFor(card.id)) return;
-    const test = tr.testMessageId ? game.messages.get(tr.testMessageId)?.flags?.sr2e?.test : null;
-    const successes = tr.kind === "trauma" ? null : (test ? testTotalSuccesses(test) : 0);
-    await ChatMessage.create({ content: `<em>${esc(tr.medicName)} applies the treatment.</em>`,
-      whisper: game.users.filter(u => u.isGM).map(u => u.id),
-      flags: { sr2e: { treatmentApply: { cardId: card.id, successes }, ...(tr.testMessageId ? { closesTests: [tr.testMessageId] } : {}) } } });
-  };
-  return tr.testMessageId ? testQueue(tr.testMessageId, run) : run();
+  const live = game.messages.get(card.id)?.flags?.sr2e?.treatment;
+  if (!live || live.phase !== "rolled" || requestFor(card.id)) return;
+  let closed = { successes: 0 };
+  try { if (tr.testMessageId) closed = await closeTestForKarma(tr.testMessageId); }
+  catch (err) { return ui.notifications.warn(`SR2E | ${err.message}`); }
+  const successes = tr.kind === "trauma" ? null : closed.successes;
+  await ChatMessage.create({ content: `<em>${esc(tr.medicName)} applies the treatment.</em>`,
+    whisper: game.users.filter(u => u.isGM).map(u => u.id),
+    flags: { sr2e: { treatmentApply: { cardId: card.id, successes }, ...(tr.testMessageId ? { closesTests: [tr.testMessageId] } : {}) } } });
 }
 const requestFor = (cardId) => game.messages.find(m => m.flags?.sr2e?.treatmentApply?.cardId === cardId) ?? null;
 
@@ -290,10 +275,9 @@ async function processCard(req, ask, card, tr) {
   // EVERY refusal gives back gear this card already spent (a resumed run included), THEN Refused (r1 #1, r2 #1).
   const refuse = async (reason) => { await refundGear(medic, tr, card.id); return finish(card, null, req, { reason }); };
   if (tr.phase === "rolled") { tr = { ...tr, phase: "requested" }; await setCard(card, tr); }
-  await closeTest(tr.testMessageId);
-  // The total: the closed test's own, and it must match what the medic's writer sent (r1 #4).
-  const test = tr.testMessageId ? game.messages.get(tr.testMessageId)?.flags?.sr2e?.test : null;
-  const successes = tr.kind === "trauma" ? null : (test ? testTotalSuccesses(test) : null);
+  // The total: the closed test's own (from the one Karma queue), and it must match what the medic's writer sent (r1 #4).
+  const closed = tr.testMessageId ? await closeTestForKarma(tr.testMessageId) : { test: null };
+  const successes = tr.kind === "trauma" ? null : (closed.test ? closed.successes : null);
   if (tr.kind !== "trauma" && (successes == null || (ask.successes != null && ask.successes !== successes))) {
     return refuse("the test changed after Apply — roll again");
   }
@@ -365,14 +349,6 @@ async function finish(card, patient, req, outcome) {
   const next = outcome?.reason ? { ...tr, phase: "refused", reason: outcome.reason } : { ...tr, phase: "applied", result: outcome?.result ?? "" };
   await setCard(card, next);
   if (req && game.messages.has(req.id)) await req.delete().catch(() => {});
-}
-async function closeTest(id) {
-  const m = id ? game.messages.get(id) : null;
-  const st = m?.flags?.sr2e?.test;
-  if (!st || st.closed) return;
-  const { renderSuccessTestCard } = await import("./documents/actor.mjs");
-  const next = { ...st, closed: true };
-  await m.update({ content: renderSuccessTestCard(next), "flags.sr2e.test": next });
 }
 
 /** Why this card may not apply to the live patient (null = it may). Inside the patient's queue. */

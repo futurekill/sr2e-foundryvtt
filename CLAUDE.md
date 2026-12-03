@@ -61,6 +61,11 @@ field and derive cost/damage from it (`strengthMinWeaponStats`).
   and persist card state in `flags.sr2e.test` for the Karma Pool buttons.
 - Karma Pool = `system.karma.pool` (NOT a dicePools entry). Buy-success
   spends are permanent per the book.
+- ONE Karma writer (`module/karma.mjs`, docs/archive/plans/PLAN-karma-writer.md): every write of
+  `system.karma.spent/drawn/burned` and the `teamKarmaPool` setting runs in the active GM's `karmaQueue` (a LEAF:
+  never enter another queue or gmCall from it), reached via `karmaCall`. A resolver that USES a test's successes
+  reads them from `closeTestForKarma` (closes, then returns the final total) — never from a value captured earlier.
+  Karma refreshes per encounter only (`refreshDicePools({ karma: true })`, combat end, the macro).
 - Dialog buttons use bare i18n keys (DialogV2 localizes them itself).
 
 ## Compendium packs

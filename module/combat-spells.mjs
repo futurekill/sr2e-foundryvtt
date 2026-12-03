@@ -8,6 +8,7 @@
  * with its receipt in one update → the pending message becomes the outcome. Nothing is ever
  * re-run: an interrupted resolution is finished by the GM from what landed (Mark resolved).
  */
+import { closeTestForKarma } from "./karma.mjs";
 import { once } from "./claims.mjs";
 import { claimId, STUCK_MS } from "./rules/claim-rules.mjs";
 import { docAgeFresh } from "./claims.mjs";
@@ -410,6 +411,13 @@ export async function resistCombatSpell(actor, message) {
       ui.notifications.warn("That spell has already been resisted.");
       return null;
     }
+    // The cast's FINAL successes: closed in the one Karma queue BEFORE the commit (docs/archive/plans/PLAN-karma-writer.md 4,
+    // r4 #3); a refused close stops here, so no result is applied to a test that stays open.
+    let castSuccesses = castNow();
+    if (!state.areaCard && castTestId) {
+      try { const r = await closeTestForKarma(castTestId, { resolverCardId: message.id }); if (r.test) castSuccesses = r.successes; }
+      catch (err) { ui.notifications.warn(`SR2E | The cast could not be closed to Karma: ${err.message}`); return null; }
+    }
     // 2. Commit: exclusive across clients, then the pending outcome that closes the cast to Karma.
     if (!await once(actor, `spellres:${key}`)) {
       ui.notifications.warn(`${actor.name} is already resisting ${state.spellName}.`);
@@ -422,7 +430,6 @@ export async function resistCombatSpell(actor, message) {
       content: renderPending(pendingState),
       flags: { sr2e: { spellRes: pendingState, resolves: message.id,
         resolvesAttack: { castTestId, targetActorUuid: targetKey }, closesTests: [castTestId].filter(Boolean) } } }, { keepId: true });
-    const castSuccesses = castNow();
 
     // 3. The spend and its record in ONE update.
     const own = Math.max(0, Math.min(choice.own, ownAvailNow()));
@@ -615,12 +622,12 @@ export async function decideOops(message, choice) {
   }
   let decision = "declined";
   if (choice === "avoided" && (caster.system.karma?.pool ?? 0) >= 1) {
-    await caster.applyKarmaToTest(message, "avoidGlitch", { oopsClaimed: true });
-    if (game.messages.get(message.id)?.getFlag("sr2e", "test")?.glitchAvoided) decision = "avoided";
+    const r = await caster.applyKarmaToTest(message, "avoidGlitch", { oopsClaimed: true });
+    if (r?.done || game.messages.get(message.id)?.getFlag("sr2e", "test")?.glitchAvoided) decision = "avoided";
   }
-  const live = game.messages.get(message.id);
-  const test = { ...live.getFlag("sr2e", "test"), ...(decision === "declined" ? { closed: true } : {}) };
-  await live.update({ "flags.sr2e.oops": decision, "flags.sr2e.test": test });
+  // Declined: the test closes in the one Karma queue (leaf write, never the whole state — docs/archive/plans/PLAN-karma-writer.md 4).
+  if (decision === "declined") await closeTestForKarma(message.id).catch(err => console.warn("SR2E | Oops close", err.message));
+  await game.messages.get(message.id)?.update({ "flags.sr2e.oops": decision });
   return decision;
 }
 

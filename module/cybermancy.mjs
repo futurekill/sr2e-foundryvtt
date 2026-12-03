@@ -4,11 +4,12 @@
  * folded by `foldCym`. Every lethal or permanent outcome is a GM click; periodic events are
  * PROMPTED on the game clock, never applied. The sheet panel is the durable list of what's pending.
  */
+import { closeTestForKarma } from "./karma.mjs";
 import { recordEvent, eventsOf, once, markersOf, claimAgeFresh } from "./claims.mjs";
 import { claimId, STUCK_MS } from "./rules/claim-rules.mjs";
 import { foldCym, survivalTN, cdsBand, cancerDevelops, cdsTreatTN, cdsRecoveryDays, characterTN, perPoint, DAY_S } from "./rules/cym-rules.mjs";
 import { MONTH_S } from "./rules/mbw-rules.mjs";
-import { surgeryEssencePct, surgicalEssence, testTotalSuccesses } from "./rules/sr2e-rules.mjs";
+import { surgeryEssencePct, surgicalEssence } from "./rules/sr2e-rules.mjs";
 import { SR2ESuccessRoll } from "./dice/sr2e-roll.mjs";
 import { commitDamage } from "./drugs.mjs";
 import { moneyQueue, adjustNuyen, created, deleted } from "./money.mjs";
@@ -395,12 +396,8 @@ export async function finalizeOverflow(uuid, arg) {
   if (f.dead || f.overflowOut(receipt) || !f.cares.some(c => c.receipt === receipt)) return ui.notifications.info("That overflow test is already finalized.");
   const m = game.messages.get(msgId), st = m?.flags?.sr2e?.test;
   if (!st) return ui.notifications.warn("The test's chat card is gone: roll it again from the sheet.");
-  if (!st.closed) {
-    const { renderSuccessTestCard } = await import("./documents/actor.mjs");
-    const next = { ...st, closed: true };
-    await m.update({ content: renderSuccessTestCard(next), "flags.sr2e.test": next });
-  }
-  const successes = testTotalSuccesses(game.messages.get(msgId).flags.sr2e.test);
+  // Closed in the one Karma queue; ITS total is final (docs/archive/plans/PLAN-karma-writer.md 4, r2 #4).
+  const { successes } = await closeTestForKarma(msgId);
   const outcome = successes > 0 ? "survived" : "died";
   if (outcome === "died" && !await confirm("Better Off Dead", `${esc(actor.name)} failed (0 successes) and dies (p.80).`)) return;
   const a = f.attemptsOf(`cym:overflow-out:${receipt}:`) + 1;

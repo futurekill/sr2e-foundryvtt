@@ -84,7 +84,7 @@ import { blastSound } from "./rules/combat-sound-rules.mjs";
 import "./banter.mjs";        // Shadowtalk banter on chat cards + sheet header
 import "./astral.mjs";        // Astral-only token visibility (SR2E p.145)
 import { registerMovementLimit } from "./movement.mjs";  // In-combat movement cap (SR2E p.83)
-import { injectPhaseSeq, enqueueAttack } from "./engagement.mjs";
+import { injectPhaseSeq } from "./engagement.mjs";
 import { proportionalRefund } from "./rules/sr2e-rules.mjs";
 import { rowsPaid } from "./rules/ware-rules.mjs";
 import { spellDamageType } from "./rules/spell-rules.mjs";
@@ -102,6 +102,7 @@ import { registerSR2EQuenchTests } from "./quench/sr2e-quench.mjs";
 import { programmingState, loadingState, pendingUpgrade, registerProgrammingHandlers, designOf } from "./programming.mjs";
 import { activeOptions } from "./rules/vr2-options.mjs";
 import { onVehicleSocket, bindVehicleCardButtons, mayResistFor } from "./vehicle-play.mjs";
+import { karmaCall, teamPool, teamKarmaReady, refreshKarma, registerKarmaOps } from "./karma.mjs";
 import { registerChase, onChaseSocket, bindChaseCard } from "./chase.mjs";
 import { registerChasePanel } from "./apps/chase-panel.mjs";
 import { registerVehicleDamage, bindVehicleDamageCard } from "./vehicle-damage.mjs";
@@ -601,6 +602,7 @@ Hooks.once("init", async () => {
 
   // Store configuration on the global CONFIG object
   CONFIG.SR2E = SR2E;
+  registerKarmaOps();
 
   // Public API for macros (hotbar item macros call the interactive attack flow).
   game.sr2e = Object.assign(game.sr2e ?? {}, { awardKarma: (actor, n) => import("./karma-advance.mjs").then(m => m.awardKarma(actor, n)), vehicleWorkshop: openVehicleWorkshop, vehicleListUpdate: openVehicleListUpdate, vehicleBase: { convertVehicleBases, reapplyDesign, keepAsEdited }, shapeshift: { shiftForm, regenerateMinutes, resolveDeath, clearDeath, deathMagicLoss }, areas: { createArea, areaDocs, deleteAreas, areaShape, allAreaDocs, cleanupDocs, canCreateArea }, natureSpiritsDepart, startRitual, rollWeaponInteractive, cleanupQuench, consolidateAmmo, adjustNuyen: adjustNuyenQueued, payAwards, awardNuyen: awardNuyenDialog, moneySettled: (actor) => moneyQueue(actor, () => true, "settled"), moneyQueue, settingSet, repairStaleImplants, repairSubRatings, allocateNuyen, canCreateActor, createActorViaGM, resistManipDamage, resolveBlast, resolveShotgunSpread,
@@ -805,56 +807,6 @@ Hooks.once("ready", async () => {
 });
 
 /**
- * Apply a change to the shared Team Karma Pool world setting, clamped at 0.
- * Only the active GM may write a world setting, so non-GM callers route through
- * the socket (see SR2E.changeTeamKarma).
- * @param {number} delta - points to add (negative to draw)
- * @private
- */
-let _teamKarmaChain = Promise.resolve();
-function _applyTeamKarmaDelta(delta, actorUuid = null, userId = game.user.id) {
-  // One write at a time, so each reads the total the previous one committed:
-  // two quick spends from 5 must leave 3, not 4. A character's draw or contribution
-  // is settled HERE, in the same queued step (the GM credits or burns the character),
-  // so two players drawing the last point get one point between them.
-  _teamKarmaChain = _teamKarmaChain.then(async () => {
-    const current = game.settings.get("sr2e", "teamKarma") ?? 0;
-    if (!actorUuid) return game.settings.set("sr2e", "teamKarma", Math.max(0, current + delta));
-    const actor = await fromUuid(actorUuid);
-    const user = game.users.get(userId);
-    if (actor?.type !== "character" || !user || !actor.testUserPermission(user, "OWNER")) return;
-    const k = actor.system.karma ?? {};
-    const speaker = ChatMessage.getSpeaker({ actor });
-    const name = foundry.utils.escapeHTML(actor.name);
-    if (delta < 0) {
-      const grant = Math.min(-delta, current);
-      if (grant < 1) {
-        return ChatMessage.create({ whisper: [userId], content: `The Team Karma Pool is empty: ${name} draws nothing.` });
-      }
-      // Held for this encounter only; a refresh clears them. Credit first: if the pool
-      // write then fails, the credit is taken back, so no point is lost or minted.
-      // A hook can cancel an update (it resolves undefined): then the pool stays as it is.
-      if (!await actor.update({ "system.karma.drawn": (k.drawn ?? 0) + grant })) return;
-      try { await game.settings.set("sr2e", "teamKarma", current - grant); }
-      catch (err) { await actor.update({ "system.karma.drawn": k.drawn ?? 0 }); throw err; }
-      return ChatMessage.create({ speaker, content: `<strong>${name}</strong> draws <strong>${grant}</strong> from the Team Karma Pool`
-        + `${grant < -delta ? ` (asked for ${-delta}; that was all it held)` : ""}.` });
-    }
-    // Only the character's OWN unspent capacity, re-read now (SR2E p.191: gone for good).
-    const give = Math.min(delta, Math.max(0, (k.poolMax ?? 0) - (k.spent ?? 0)));
-    if (give < 1) return;
-    if (!await actor.update({ "system.karma.burned": (k.burned ?? 0) + give })) return;
-    try { await game.settings.set("sr2e", "teamKarma", current + give); }
-    catch (err) { await actor.update({ "system.karma.burned": k.burned ?? 0 }); throw err; }
-    return ChatMessage.create({ speaker, content: `<strong>${name}</strong> contributes <strong>${give}</strong> Karma Pool to the Team Karma Pool.` });
-  }).catch(err => {
-    console.error("SR2E | Team Karma update failed:", err);
-    ui.notifications.error(`Team Karma Pool update (${delta > 0 ? "+" : ""}${delta}) failed — see the console.`);
-  });
-  return _teamKarmaChain;
-}
-
-/**
  * Socket listener. Dispatches by message type; each handler decides internally
  * whether THIS client should act (e.g. only the active GM writes settings or
  * creates relayed actors).
@@ -868,18 +820,6 @@ function _onSocketMessage(data) {
       break;
     case "chaseWriter":
       onChaseSocket(data);
-      break;
-    case "teamKarmaDelta":
-      // Exactly one client (the designated active GM) performs the write.
-      if (!Number.isFinite(data.delta)) return;
-      // Always a character's draw or contribution: a bare pool change is the active
-      // GM's own, never a socket request.
-      // shortcut: the system socket doesn't say who sent a message, so `userId` is
-      // trusted (a player could act for a character another player owns); closing that
-      // needs an authenticated transport.
-      if (game.user === game.users.activeGM && data.actorUuid && data.userId) {
-        _applyTeamKarmaDelta(data.delta, data.actorUuid, data.userId);
-      }
       break;
   }
 }
@@ -936,35 +876,45 @@ async function createActorViaGM(actorData) {
 }
 
 /**
- * Request a Team Karma Pool change. GMs apply it directly; players emit a socket
- * request for the active GM to apply. With `actor`, the GM's queued write also
- * credits the draw to (or burns the contribution from) that character, granting
- * only what the pool still holds. Returns false if no GM is available.
+ * Request a Team Karma Pool change (p.191). The active GM is the one Karma writer (docs/archive/plans/PLAN-karma-writer.md 6): with
+ * `actor` a negative delta is a draw and a positive one a contribution; without, only a GM adjusts the pool's value.
  * @param {number} delta
  * @param {Actor} [actor] - the character drawing (delta < 0) or contributing
- * @returns {boolean} whether the request was applied/dispatched
+ * @returns {boolean} whether the request was sent
  */
+let _teamLast = Promise.resolve();
+const _team = (op, args) => {
+  const p = karmaCall(op, args).catch(err => {
+    console.error("SR2E | Team Karma", op, err);
+    ui.notifications.error(`SR2E | Team Karma Pool: ${err.message}`);
+  });
+  _teamLast = Promise.all([_teamLast, p]);
+  return p;
+};
 SR2E.changeTeamKarma = function changeTeamKarma(delta, actor = null) {
-  if (!Number.isFinite(delta)) return false;
-  // Every write goes through the ACTIVE GM's queue (a second GM's too); a bare pool
-  // change without a character is the active GM's alone.
-  if (game.user === game.users.activeGM) {
-    _applyTeamKarmaDelta(delta, actor?.uuid ?? null);
-    return true;
-  }
-  if (!actor) {
-    ui.notifications.warn("Only the active GM can change the Team Karma Pool directly.");
+  if (!Number.isFinite(delta) || !delta) return false;
+  if (!actor && !game.user.isGM) {
+    ui.notifications.warn("Only the GM can change the Team Karma Pool directly.");
     return false;
   }
   if (!game.users.activeGM) {
     ui.notifications.warn("No GM is connected to update the Team Karma Pool.");
     return false;
   }
-  game.socket.emit("system.sr2e", { type: "teamKarmaDelta", delta, actorUuid: actor.uuid, userId: game.user.id });
+  if (!actor) _team("teamAdjust", { delta });
+  else _team(delta < 0 ? "teamDraw" : "teamGive", { actorUuid: actor.uuid, asked: Math.abs(delta) });
   return true;
 };
-/** Resolves once every queued Team Karma write on this client has landed (tests). */
-SR2E._teamKarmaSettled = () => _teamKarmaChain;
+/** GM: set the Team Karma Pool's value ("Set To" in the macro). */
+SR2E.setTeamKarma = (n) => _team("teamAdjust", { set: n });
+/** GM: the Team Karma Pool returns for the next encounter (p.191). */
+SR2E.refreshTeamKarma = () => _team("teamRefresh", {});
+/** The Team Karma Pool as everyone reads it: `{ full, used, available }`. */
+SR2E.teamPool = teamPool;
+/** The Karma Pool returns for the next encounter (p.191) — through the one Karma writer. */
+SR2E.refreshKarma = refreshKarma;
+/** Resolves once this client's last Team Karma request has been answered (tests). */
+SR2E._teamKarmaSettled = () => _teamLast;
 
 /**
  * Create SR2E system macros for the GM if they don't already exist.
@@ -1121,17 +1071,16 @@ function _registerSystemSettings() {
     default: ""
   });
 
-  // Team Karma Pool (SR2E p.246): a shared pool of Karma Pool points the team
-  // contributes to and draws from. World-scoped so it's shared; players change
-  // it via socket (see _onSocketMessage). onChange re-renders open character
-  // sheets so everyone sees the current total live.
-  game.settings.register("sr2e", "teamKarma", {
+  // The OLD Team Karma setting (a Number): read once, by the active GM at ready, to migrate into teamKarmaPool.
+  game.settings.register("sr2e", "teamKarma", { scope: "world", config: false, type: Number, default: 0 });
+  // The Team Karma Pool (p.191): { full, used, burnt } — written only by the active GM's Karma queue (karma.mjs).
+  // null until migrated. onChange re-renders open character sheets so everyone sees the current total live.
+  game.settings.register("sr2e", "teamKarmaPool", {
     scope: "world",
     config: false,
-    type: Number,
-    default: 0,
+    type: Object,
+    default: null,
     onChange: () => {
-      // Re-render any open character sheets so everyone sees the new total.
       for (const actor of game.actors) {
         if (actor.type === "character" && actor.sheet?.rendered) actor.sheet.render(false);
       }
@@ -3211,8 +3160,8 @@ Hooks.on("renderChatMessageHTML", (message, html, data) => {
       if (!actor.isOwner) {
         return ui.notifications.warn("Only this character's owner can spend their Karma Pool.");
       }
-      // One queue per test card: spends on it are serialized, and a programming freeze waits for them (programming.mjs).
-      return enqueueAttack(`karma:${message.id}`, () => actor.applyKarmaToTest(message, btn.dataset.karmaAction));
+      // The spend runs on the Karma writer, the active GM, in its one Karma queue (docs/archive/plans/PLAN-karma-writer.md).
+      return actor.applyKarmaToTest(message, btn.dataset.karmaAction);
     });
   });
 });
@@ -3258,6 +3207,7 @@ Hooks.on("ready", () => {
 // Apply on initial load
 Hooks.on("ready", _applyNoSceneBackground);
 // VR2.0: this client's unapplied tally events; the GM's sheaf deliveries and maneuver results.
+Hooks.once("ready", () => { teamKarmaReady(); });
 Hooks.once("ready", () => { if (isVR2()) vr2Ready().catch(err => console.error("SR2E | VR2 ready", err)); });
 
 // Re-apply whenever the canvas finishes drawing (scene activated or first load)

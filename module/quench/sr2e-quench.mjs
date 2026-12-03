@@ -1818,11 +1818,9 @@ function stubWorldSettings(keys) {
           assert.equal(a.system.dicePools.combat.value, max, "the pool should be back to full");
         });
 
-        it("releases committed Spell Defense and returns the Karma Pool with it", async () => {
-          // Until 0.91.0 this asserted the refresh must NOT touch Karma. That
-          // was wrong per p.191 — the pool returns with the next encounter — and
-          // it is now refreshed on the same gesture. What must survive is
-          // `burned`: Karma spent buying successes never comes back.
+        it("releases committed Spell Defense; the Karma Pool returns only with an encounter refresh", async () => {
+          // p.191: the Karma Pool "returns with the next encounter" — never on an action's or a turn's dice refresh
+          // (docs/archive/plans/PLAN-karma-writer.md 7). What must survive even then is `burned`: gone for good.
           const a = await Actor.create({
             name: "Quench Pool SD", type: "character",
             system: { quickness: { base: 6 }, intelligence: { base: 6 }, willpower: { base: 6 },
@@ -1832,7 +1830,9 @@ function stubWorldSettings(keys) {
           made.push(a);
           await a.refreshDicePools();
           assert.equal(a.system.dicePools.spellDefense, 0, "Spell Defense should release on refresh");
-          assert.equal(a.system.karma.spent, 0, "this encounter's spending returns");
+          assert.equal(a.system.karma.spent, 2, "a dice refresh leaves the Karma Pool alone");
+          await a.refreshDicePools({ karma: true });
+          assert.equal(a.system.karma.spent, 0, "an encounter refresh returns this encounter's spending");
           assert.equal(a.system.karma.drawn, 0, "unused Team Karma lapses");
           assert.equal(a.system.karma.burned, 1, "but burned Karma is gone for good");
           assert.equal(a.system.karma.pool, 2, "1 grant + 3 earned - 1 carried - 1 burned");
@@ -4333,7 +4333,7 @@ function stubWorldSettings(keys) {
           const a = await pc({ karma: { total: karma * 10, poolAdjust: -1 } });
           const msg = await ChatMessage.create({ content: "quench",
             flags: { sr2e: { test: { dice: [{ result: 2 }, { result: 5 }, { result: 1 }],
-                                     tn: 4, successes: 1, rerolls: 0, ...extra } } } });
+                                     tn: 4, successes: 1, rerolls: 0, actorUuid: a.uuid, ...extra } } } });   // the writer reads the roller from the card
           return { actor: a, msg };
         }
 
@@ -4425,7 +4425,7 @@ function stubWorldSettings(keys) {
     // what needs a live world is the persistence behaviour — that the derived
     // fields are NOT stored, and that a legacy write cannot resurrect them.
     quench.registerBatch("sr2e.karma-pool", (context) => {
-      const { describe, it, assert, after } = context;
+      const { describe, it, assert, before, after } = context;
       const made = [];
       after(async () => { for (const a of made) { try { await a.delete(); } catch (e) {} } });
 
@@ -4541,7 +4541,7 @@ function stubWorldSettings(keys) {
         it("returns spent points on a refresh but never burned ones", async () => {
           const a = await pc({ total: 50, spent: 2, burned: 1 });
           assert.equal(a.system.karma.pool, 3, "6 capacity - 1 burned - 2 spent");
-          await a.refreshDicePools();
+          await a.refreshDicePools({ karma: true });
           assert.equal(a.system.karma.pool, 5, "the 2 spent come back");
           assert.equal(a.system.karma.poolMax, 5, "the burned point does NOT");
           assert.equal(a.system.karma.burned, 1, "burned survives the refresh");
@@ -4550,23 +4550,39 @@ function stubWorldSettings(keys) {
         it("lets unused Team Karma loans lapse at the refresh", async () => {
           const a = await pc({ total: 50, drawn: 3 });
           assert.equal(a.system.karma.pool, 9);
-          await a.refreshDicePools();
+          await a.refreshDicePools({ karma: true });
           assert.equal(a.system.karma.drawn, 0, "borrowed points do not become the character's");
           assert.equal(a.system.karma.pool, 6);
         });
       });
 
       describe("spending order", () => {
+        const payKarmaDice = (...x) => import("../karma.mjs").then(m => m.payKarmaDice(...x));
+        const withFaces = async (faces, fn) => {
+          const orig = CONFIG.Dice.randomUniform; const q = [...faces];
+          CONFIG.Dice.randomUniform = () => q.length ? (6.5 - q.shift()) / 6 : orig();
+          try { return await fn(); } finally { CONFIG.Dice.randomUniform = orig; }
+        };
+        // A drawn point that buys a success leaves the world's Team Karma Pool for good: keep the world's.
+        let savedTeam;
+        before(() => { savedTeam = game.settings.get("sr2e", "teamKarmaPool"); });
+        after(async () => { await game.settings.set("sr2e", "teamKarmaPool", savedTeam); });
+        /** Buy one success on a fresh 1-success card (permanent, p.191). */
+        async function buyOne(a) {
+          const r = await withFaces([5, 1], () => a.rollSuccessTest(2, 4, { label: "Quench buy" }));
+          await a.applyKarmaToTest(game.messages.get(r.testMessageId), "buySuccess");
+          await game.messages.get(r.testMessageId)?.delete();
+        }
         it("spends borrowed Team Karma before the character's own", async () => {
           const a = await pc({ total: 50, drawn: 2 });
-          await a._spendKarmaPool(1);
+          await payKarmaDice(a, 1, 9);
           assert.equal(a.system.karma.drawn, 1, "the loan is drawn down first");
           assert.equal(a.system.karma.spent, 0, "personal capacity is untouched");
         });
 
         it("splits a spend that outruns the loan", async () => {
           const a = await pc({ total: 50, drawn: 1 });
-          await a._spendKarmaPool(3);
+          await payKarmaDice(a, 3, 9);
           assert.equal(a.system.karma.drawn, 0);
           assert.equal(a.system.karma.spent, 2, "the remainder falls on personal capacity");
         });
@@ -4576,22 +4592,179 @@ function stubWorldSettings(keys) {
           // already debited when the points were drawn, so charging `burned`
           // as well would take the same point twice.
           const a = await pc({ total: 50, drawn: 2 });
-          await a._burnKarmaPool(1);
+          await buyOne(a);
           assert.equal(a.system.karma.drawn, 1, "the loan absorbs it");
           assert.equal(a.system.karma.burned, 0, "and capacity is NOT permanently reduced");
-          await a.refreshDicePools();
+          await a.refreshDicePools({ karma: true });
           assert.equal(a.system.karma.poolMax, 6, "so the pool returns in full next encounter");
         });
 
         it("burns personal capacity when nothing is borrowed", async () => {
           const a = await pc({ total: 50 });
-          await a._burnKarmaPool(1);
+          await buyOne(a);
           assert.equal(a.system.karma.burned, 1);
-          await a.refreshDicePools();
+          await a.refreshDicePools({ karma: true });
           assert.equal(a.system.karma.poolMax, 5, "gone (pffft!) forever");
         });
       });
     }, { displayName: "SR2E: Karma Pool (p.191)" });
+
+    // The one Karma writer (docs/archive/plans/PLAN-karma-writer.md): every spend, Karma die, close and refresh runs in the active
+    // GM's Karma queue. Two-client checks (a player spends, the GM resolves) are in docs/QA-PLAN.md.
+    quench.registerBatch("sr2e.karma-writer", (context) => {
+      const { describe, it, assert, before, after } = context;
+      const made = [], t0 = Date.now();
+      const km = () => import("../karma.mjs");
+      const call = async (op, args) => (await km()).karmaCall(op, args);
+      let savedTeam;
+      before(() => { savedTeam = game.settings.get("sr2e", "teamKarmaPool"); });
+      after(async function () {
+        this.timeout(30000);
+        await CONFIG.SR2E._teamKarmaSettled();
+        await game.settings.set("sr2e", "teamKarmaPool", savedTeam);
+        const ids = game.messages.filter(m => (m._stats?.createdTime ?? 0) >= t0).map(m => m.id);
+        if (ids.length) await ChatMessage.deleteDocuments(ids);
+        for (const a of made) { try { await a.delete(); } catch (e) {} }
+      });
+      async function pc(karma = {}) {
+        const a = await Actor.create({ name: "Quench Karma Writer", type: "character",
+          system: { karma: foundry.utils.mergeObject({ total: 0 }, karma) } });   // poolMax 1 (p.47)
+        made.push(a); return a;
+      }
+      const withFaces = async (faces, fn) => {
+        const orig = CONFIG.Dice.randomUniform; const q = [...faces];
+        CONFIG.Dice.randomUniform = () => q.length ? (6.5 - q.shift()) / 6 : orig();
+        try { return await fn(); } finally { CONFIG.Dice.randomUniform = orig; }
+      };
+      /** A 2-die test vs TN 4 with faces 5 and 1: one success, one failure. */
+      const card = async (a) => game.messages.get((await withFaces([5, 1], () => a.rollSuccessTest(2, 4, { label: "Quench writer" }))).testMessageId);
+      const total = (m) => import("../rules/sr2e-rules.mjs").then(r => r.testTotalSuccesses(game.messages.get(m.id).flags.sr2e.test));
+      const spend = (m, action, tx = foundry.utils.randomID(16)) => call("spend", { messageId: m.id, action, tx });
+
+      describe("one point, two spends", () => {
+        it("two parallel buys from 1 point: one lands", async () => {
+          const a = await pc(); const m1 = await card(a), m2 = await card(a);
+          const out = await Promise.all([spend(m1, "buySuccess"), spend(m2, "buySuccess")]);
+          assert.equal(out.filter(r => r?.done).length, 1);
+          assert.equal(a.system.karma.burned, 1);
+          assert.equal((await total(m1)) + (await total(m2)), 3, "one bought success between the cards");
+        });
+        it("Karma dice and a card spend in parallel from 1 point: one is paid", async () => {
+          const a = await pc(); const m = await card(a);
+          const [dice, r] = await Promise.all([call("dice", { actorUuid: a.uuid, n: 1, cap: 1, tx: foundry.utils.randomID(16) }), spend(m, "buySuccess")]);
+          assert.equal(dice + (r?.done ? 1 : 0), 1);
+          assert.equal(a.system.karma.spent + a.system.karma.burned, 1);
+        });
+        it("a retried tx returns without spending again", async () => {
+          const a = await pc({ total: 30 }); const m = await card(a);
+          await spend(m, "buySuccess", "quenchRetryTx01");
+          await spend(m, "buySuccess", "quenchRetryTx01");
+          assert.equal(a.system.karma.burned, 1);
+          assert.equal(await total(m), 2);
+        });
+      });
+
+      describe("spend vs close", () => {
+        it("interleaved: the close returns the final total, and a later spend is refused", async () => {
+          const a = await pc({ total: 30 }); const m = await card(a);
+          const [r, closed] = await Promise.all([spend(m, "buySuccess"), call("close", { messageId: m.id })]);
+          assert.equal(closed.successes, r?.done ? 2 : 1, "the close counts a spend that landed first, else it was refused");
+          assert.equal(await total(m), closed.successes, "never re-opened");
+          assert.isTrue(game.messages.get(m.id).flags.sr2e.test.closed);
+          const late = await spend(m, "buySuccess");
+          assert.notOk(late?.done);
+          assert.equal(await total(m), closed.successes);
+        });
+        it("a hook-cancelled debit changes nothing", async () => {
+          const a = await pc({ total: 30 }); const m = await card(a);
+          const id = Hooks.on("preUpdateActor", (doc, ch) => doc.id === a.id && foundry.utils.hasProperty(ch, "system.karma") ? false : undefined);
+          let err = null;
+          try { await spend(m, "buySuccess"); } catch (e) { err = e; } finally { Hooks.off("preUpdateActor", id); }
+          assert.ok(err, "the spend fails");
+          assert.equal(a.system.karma.burned, 0);
+          assert.equal(await total(m), 1, "the card is unchanged");
+        });
+        it("a close from a player who owns neither the roller nor the resolving card's defender is refused", async function () {
+          const player = game.users.find(u => !u.isGM);
+          if (!player) this.skip();
+          const { gmOpHandler } = await import("../vehicle-play.mjs");
+          const a = await pc(); const m = await card(a);
+          let err = null;
+          try { await gmOpHandler("karma")({ op: "close", messageId: m.id }, player); } catch (e) { err = e; }
+          if (!a.testUserPermission(player, "OWNER")) assert.match(err?.message ?? "", /may not close/);
+          assert.notOk(game.messages.get(m.id).flags.sr2e.test.closed);
+        });
+      });
+
+      describe("refresh (p.191: per encounter)", () => {
+        it("one receipt twice clears once", async () => {
+          const a = await pc({ total: 30, spent: 2 });
+          await call("refresh", { actorUuid: a.uuid, receipt: "quench-r1" });
+          assert.equal(a.system.karma.spent, 0);
+          await a.update({ "system.karma.spent": 1 });
+          await call("refresh", { actorUuid: a.uuid, receipt: "quench-r1" });
+          assert.equal(a.system.karma.spent, 1, "the repeat is a no-op");
+        });
+        it("a combat action refresh leaves Karma alone; combat end returns it", async function () {
+          this.timeout(15000);
+          const a = await pc({ total: 30, spent: 2 });
+          await a.refreshDicePools();
+          assert.equal(a.system.karma.spent, 2, "dice pools only");
+          const combat = await Combat.create({});
+          await combat.createEmbeddedDocuments("Combatant", [{ actorId: a.id }]);
+          await combat.delete();
+          for (let i = 0; i < 50 && a.system.karma.spent; i++) await new Promise(r => setTimeout(r, 100));
+          await CONFIG.SR2E._teamKarmaSettled();
+          assert.equal(a.system.karma.spent, 0);
+        });
+      });
+
+      describe("Team Karma (p.191)", () => {
+        it("a drawn point spent on a reroll returns at the team refresh; one that bought a success does not", async () => {
+          const a = await pc({ total: 30 });
+          await CONFIG.SR2E.setTeamKarma(2);
+          CONFIG.SR2E.changeTeamKarma(-2, a); await CONFIG.SR2E._teamKarmaSettled();
+          assert.equal(a.system.karma.drawn, 2);
+          await spend(await card(a), "reroll");
+          await spend(await card(a), "buySuccess");
+          assert.equal(a.system.karma.drawn, 0, "both paid from the loan");
+          assert.isEmpty(a.getFlag("sr2e", "teamBurnTx") ?? {}, "the burn was applied");
+          await CONFIG.SR2E.refreshTeamKarma();
+          assert.deepInclude(CONFIG.SR2E.teamPool(), { full: 1, used: 0, available: 1 });
+          assert.equal(a.system.karma.burned, 0, "the character's own capacity is untouched");
+        });
+        it("a contribution burns the character's own capacity into the pool", async () => {
+          const a = await pc({ total: 30 });   // poolMax 4
+          await CONFIG.SR2E.setTeamKarma(0);
+          CONFIG.SR2E.changeTeamKarma(2, a); await CONFIG.SR2E._teamKarmaSettled();
+          assert.equal(a.system.karma.burned, 2);
+          assert.equal(CONFIG.SR2E.teamPool().full, 2);
+        });
+        it("the team refresh clears every drawn point, and applies a stray teamBurnTx stamp once", async () => {
+          const a = await pc({ total: 30 });
+          await CONFIG.SR2E.setTeamKarma(3);
+          CONFIG.SR2E.changeTeamKarma(-1, a); await CONFIG.SR2E._teamKarmaSettled();
+          await a.update({ "flags.sr2e.teamBurnTx.quenchStray": 1 });   // a chain step that failed after the spend
+          await CONFIG.SR2E.refreshTeamKarma();
+          assert.equal(a.system.karma.drawn, 0);
+          assert.isEmpty(a.getFlag("sr2e", "teamBurnTx") ?? {});
+          assert.deepInclude(CONFIG.SR2E.teamPool(), { full: 2, used: 0 }, "the burnt point never returns");
+          await CONFIG.SR2E.refreshTeamKarma();
+          assert.equal(CONFIG.SR2E.teamPool().full, 2, "and is not burnt twice");
+        });
+        it("a draw racing an actor refresh loses nothing", async () => {
+          const a = await pc({ total: 30 });
+          await CONFIG.SR2E.setTeamKarma(1);
+          CONFIG.SR2E.changeTeamKarma(-1, a);
+          await call("refresh", { actorUuid: a.uuid, receipt: foundry.utils.randomID(16) });
+          await CONFIG.SR2E._teamKarmaSettled();
+          const p = CONFIG.SR2E.teamPool();
+          assert.equal(p.full, 1);
+          assert.equal(p.used, 1, "the draw is counted whichever came first");
+          assert.isAtMost(a.system.karma.drawn, 1, "held (refresh first) or lapsed (draw first), never doubled");
+        });
+      });
+    }, { displayName: "SR2E: one Karma writer" });
 
     // ── Skill Concentrations / Specializations (p.70, p.191) ────────────────
     // The arithmetic is unit-tested; what needs a live world is the lifecycle:
@@ -5654,12 +5827,15 @@ function stubWorldSettings(keys) {
           assert.notMatch(summary.content, /\d+ success/, "no counts that a later reroll could contradict");
           // Now actually reroll with Karma: the test changes, the summary does not.
           const before = summary.content;
-          const saved = { karma: mage.system.karma, spend: mage._spendKarmaPool };
-          mage.system.karma = { pool: 5 };
-          mage._spendKarmaPool = async () => {};
-          try {
-            await withFaces([6, 1], () => mage.applyKarmaToTest(testMsg, "reroll"));
-          } finally { mage.system.karma = saved.karma; mage._spendKarmaPool = saved.spend; }
+          /** NPCs have no Karma Pool (the writer refuses them): apply a "reroll" to the card and run the dependent-card sync. */
+          const fakeReroll = async (actor, m, faces) => {
+            const st = foundry.utils.deepClone(m.flags.sr2e.test);
+            st.dice = st.dice.map((d, i) => d.success ? d : { ...d, result: faces[i % faces.length], success: faces[i % faces.length] >= st.tn, rerolled: true });
+            st.rerolls = (st.rerolls ?? 0) + 1;
+            await m.update({ "flags.sr2e.test.dice": st.dice, "flags.sr2e.test.rerolls": st.rerolls });
+            await actor._afterKarmaSpend(game.messages.get(m.id), st);
+          };
+          await fakeReroll(mage, testMsg, [6]);
           assert.equal(game.messages.get(testMsg.id).flags.sr2e.test.rerolls, 1, "the reroll went through");
           assert.equal(game.messages.get(summary.id).content, before, "the summary is untouched");
         });
@@ -5773,12 +5949,15 @@ function stubWorldSettings(keys) {
           assert.ok(card, "the card exists even at 0 successes");
           assert.notInclude(card.content, "data-manip", "no Resist button on a fizzle");
           const testMsg = msgs.find(x => x.flags?.sr2e?.test && /Cast Spark/.test(x.flags.sr2e.test.label));
-          const saved = { karma: mage.system.karma, spend: mage._spendKarmaPool };
-          mage.system.karma = { pool: 5 };
-          mage._spendKarmaPool = async () => {};
-          try {
-            await withFaces([5, 4, 6, 2], () => mage.applyKarmaToTest(testMsg, "reroll"));
-          } finally { mage.system.karma = saved.karma; mage._spendKarmaPool = saved.spend; }
+          /** NPCs have no Karma Pool (the writer refuses them): apply a "reroll" to the card and run the dependent-card sync. */
+          const fakeReroll = async (actor, m, faces) => {
+            const st = foundry.utils.deepClone(m.flags.sr2e.test);
+            st.dice = st.dice.map((d, i) => d.success ? d : { ...d, result: faces[i % faces.length], success: faces[i % faces.length] >= st.tn, rerolled: true });
+            st.rerolls = (st.rerolls ?? 0) + 1;
+            await m.update({ "flags.sr2e.test.dice": st.dice, "flags.sr2e.test.rerolls": st.rerolls });
+            await actor._afterKarmaSpend(game.messages.get(m.id), st);
+          };
+          await fakeReroll(mage, testMsg, [5]);
           const live = game.messages.get(card.id);
           assert.isAbove(live.flags.sr2e.manipDamage.successes, 0, "the card picked up the reroll");
           assert.include(live.content, "data-manip", "and now has its Resist button");
@@ -10260,17 +10439,14 @@ function stubWorldSettings(keys) {
           const { mage, src } = await setup();
           const r = await withFaces([1, 2, 1, 2, 1, 2], () => mage.learnSpell({ sourceUuid: src.uuid, force: 3, libraryRating: 3 }));
           const testMsg = game.messages.get(r.result.testMessageId);
-          const saved = { karma: mage.system.karma.pool, spend: mage._spendKarmaPool };
-          mage.system.karma.pool = 5; mage._spendKarmaPool = async () => {};
-          try {
-            await withFaces([6, 1, 6, 1, 6, 1, 6, 1, 6, 1, 6, 1], () => mage.applyKarmaToTest(testMsg, "reroll"));
-            assert.isAbove(cardOf(r.attemptId).flags.sr2e.learning.successes, 0, "the card picked up the reroll");
-            await mage.completeLearning(r.attemptId);
-            assert.equal(mage.getFlag("sr2e", "learning")[r.attemptId].status, "done");
-            const before = JSON.stringify(game.messages.get(testMsg.id).flags.sr2e.test);
-            await mage.applyKarmaToTest(game.messages.get(testMsg.id), "buySuccess");
-            assert.equal(JSON.stringify(game.messages.get(testMsg.id).flags.sr2e.test), before, "closed after completion");
-          } finally { mage.system.karma.pool = saved.karma; mage._spendKarmaPool = saved.spend; }
+          await mage.update({ "system.karma.poolAdjust": (mage.system.karma.poolAdjust ?? 0) + 5 });   // a real pool for the writer
+          await withFaces([6, 1, 6, 1, 6, 1, 6, 1, 6, 1, 6, 1], () => mage.applyKarmaToTest(testMsg, "reroll"));
+          assert.isAbove(cardOf(r.attemptId).flags.sr2e.learning.successes, 0, "the card picked up the reroll");
+          await mage.completeLearning(r.attemptId);
+          assert.equal(mage.getFlag("sr2e", "learning")[r.attemptId].status, "done");
+          const before = JSON.stringify(game.messages.get(testMsg.id).flags.sr2e.test);
+          await mage.applyKarmaToTest(game.messages.get(testMsg.id), "buySuccess");
+          assert.equal(JSON.stringify(game.messages.get(testMsg.id).flags.sr2e.test), before, "closed after completion");
         });
       });
 
@@ -10309,10 +10485,8 @@ function stubWorldSettings(keys) {
           assert.equal(rec.status, "pending");
           const testMsg = game.messages.get(r.result.testMessageId);
           const before = JSON.stringify(testMsg.flags.sr2e.test);
-          const saved = { karma: mage.system.karma.pool, spend: mage._burnKarmaPool };
-          mage.system.karma.pool = 5;
-          try { await mage.applyKarmaToTest(testMsg, "buySuccess"); }
-          finally { mage.system.karma.pool = saved.karma; }
+          await mage.update({ "system.karma.poolAdjust": (mage.system.karma.poolAdjust ?? 0) + 5 });   // a real pool for the writer
+          await mage.applyKarmaToTest(testMsg, "buySuccess");
           assert.equal(JSON.stringify(game.messages.get(testMsg.id).flags.sr2e.test), before, "no Karma after payment");
           await mage.completeLearning(r.attemptId);
           assert.lengthOf(mage.items.filter(i => i.type === "spell"), 1, "the retry creates it");
@@ -11750,20 +11924,20 @@ function stubWorldSettings(keys) {
       });
 
       describe("Team Karma writes queue", () => {
-        it("two quick spends both land; a non-number is refused", async () => {
+        it("two quick GM changes both land; two draws of the last point give one; refresh frees it (p.191)", async () => {
           await CONFIG.SR2E._teamKarmaSettled();
-          const saved = game.settings.get("sr2e", "teamKarma");
+          const saved = game.settings.get("sr2e", "teamKarmaPool");
           try {
-            await game.settings.set("sr2e", "teamKarma", 5);
+            await CONFIG.SR2E.setTeamKarma(5);
             CONFIG.SR2E.changeTeamKarma(-1);
             CONFIG.SR2E.changeTeamKarma(-1);
             await CONFIG.SR2E._teamKarmaSettled();
-            assert.equal(game.settings.get("sr2e", "teamKarma"), 3);
+            assert.equal(CONFIG.SR2E.teamPool().full, 3);
             assert.isFalse(CONFIG.SR2E.changeTeamKarma(NaN));
             await CONFIG.SR2E._teamKarmaSettled();
-            assert.equal(game.settings.get("sr2e", "teamKarma"), 3);
+            assert.equal(CONFIG.SR2E.teamPool().full, 3);
             // Two characters drawing the last point: one gets it, the other nothing.
-            await game.settings.set("sr2e", "teamKarma", 1);
+            await CONFIG.SR2E.setTeamKarma(1);
             const a = await Actor.create({ name: "Quench Team Karma A", type: "character" });
             const b = await Actor.create({ name: "Quench Team Karma B", type: "character" });
             const n = game.messages.size;
@@ -11771,15 +11945,18 @@ function stubWorldSettings(keys) {
               CONFIG.SR2E.changeTeamKarma(-1, a);
               CONFIG.SR2E.changeTeamKarma(-1, b);
               await CONFIG.SR2E._teamKarmaSettled();
-              assert.equal(game.settings.get("sr2e", "teamKarma"), 0);
+              assert.deepInclude(CONFIG.SR2E.teamPool(), { full: 1, used: 1, available: 0 });
               assert.equal((a.system.karma.drawn ?? 0) + (b.system.karma.drawn ?? 0), 1, "one point between them");
+              await CONFIG.SR2E.refreshTeamKarma();
+              assert.deepInclude(CONFIG.SR2E.teamPool(), { full: 1, used: 0, available: 1 }, "the point returns");
+              assert.equal((a.system.karma.drawn ?? 0) + (b.system.karma.drawn ?? 0), 0, "unused loans lapse");
             } finally {
               await ChatMessage.deleteDocuments(game.messages.contents.slice(n).map(m => m.id));
               await a.delete(); await b.delete();
             }
           } finally {
             await CONFIG.SR2E._teamKarmaSettled();
-            await game.settings.set("sr2e", "teamKarma", saved);
+            await game.settings.set("sr2e", "teamKarmaPool", saved);
           }
         });
       });
@@ -13591,9 +13768,10 @@ function stubWorldSettings(keys) {
           const card = await driveAndResolve(d, v, { stressDice: 1 });
           assert.equal(v.system.stressRating, 3);
           assert.notOk(since().some(m => (m.flags?.sr2e?.crashDue?.vehicleUuid === v.uuid && m.flags.sr2e.crashDue.step === "test")), "no system failure");
-          const w = ui.notifications.warn; let again = 0; ui.notifications.warn = () => again++;
-          try { await (await vp()).resolveDrivingTest(game.messages.get(card.id)); } finally { ui.notifications.warn = w; }
-          assert.equal(again, 1, "resolved once");
+          // A second Resolve resumes the stored record: no new roll, no new card, no more Stress.
+          await (await vp()).resolveDrivingTest(game.messages.get(card.id));
+          assert.equal(v.system.stressRating, 3, "resolved once");
+          assert.equal(since().filter(m => m.flags?.sr2e?.resolves === card.id).length, 1, "one resolution card");
         });
         it("Stress reaching 2 × Body from the Rule of One fails a system: a Crash Test is due", async () => {
           const v = await mk({ name: "Quench R2 Scooter", type: "vehicle", system: { body: 1, handling: 3, speed: 40 } });
@@ -19075,20 +19253,25 @@ function stubWorldSettings(keys) {
         assert.equal((eye.system.modules ?? []).length, 0);
       });
 
-      it("settled DURING a Karma payment: the reroll is refunded and the card unchanged", async () => {
+      it("settled while a Karma reroll is in flight: the settle counts the reroll or the reroll is refused", async () => {
         const a = await pc("Quench SH Race", { karma: { total: 200, poolAdjust: -1 } });
         const [w] = await a.createEmbeddedDocuments("Item", [cyber("Quench SH Race Part", { secondhand: true })]);
         await withFaces(2, () => roll(a, w));
         const msg = testMsg();
         const dice0 = JSON.stringify(msg.flags.sr2e.test.dice), pool0 = a.system.karma.pool;
-        const orig = a._spendKarmaPool.bind(a);
-        a._spendKarmaPool = async (cost) => { const r = await orig(cost); await settleSecondhandTest(game.messages.get(msg.id)); return r; };
-        try { await withFaces(2, () => a.applyKarmaToTest(game.messages.get(msg.id), "reroll")); } finally { delete a._spendKarmaPool; }
-        assert.ok(await settle(() => w.system.secondhandFailed), "settled");
-        assert.ok(await settle(() => a.system.karma.pool === pool0), `all 10 refunded (pool ${a.system.karma.pool} vs ${pool0})`);
+        // Both go through the one Karma queue (docs/archive/plans/PLAN-karma-writer.md): the reroll rolls all 5s (TN 4; a pinned 6
+        // would explode forever), so it holds if first.
+        await withFaces(5, () => Promise.all([a.applyKarmaToTest(game.messages.get(msg.id), "reroll"), settleSecondhandTest(game.messages.get(msg.id))]));
         const st = game.messages.get(msg.id).flags.sr2e.test;
-        assert.equal(JSON.stringify(st.dice), dice0, "dice unchanged");
-        assert.equal(st.rerolls ?? 0, 0, "no reroll recorded");
+        assert.isTrue(st.closed, "the settle closed the test");
+        if (st.rerolls) {
+          assert.isFalse(!!w.system.secondhandFailed, "the reroll landed first: the part held");
+          assert.isBelow(a.system.karma.pool, pool0, "and was paid");
+        } else {
+          assert.ok(await settle(() => w.system.secondhandFailed), "settled first: the part fails");
+          assert.equal(a.system.karma.pool, pool0, "the refused reroll costs nothing");
+          assert.equal(JSON.stringify(st.dice), dice0, "dice unchanged");
+        }
       });
 
       it("the GM can't settle a part that held", async () => {

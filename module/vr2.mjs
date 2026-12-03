@@ -1506,6 +1506,12 @@ export async function vr2MatrixResist(defender, message) {
     if (st.targetUuid && defender.uuid !== st.targetUuid && !game.user.isGM) {
       return ui.notifications.warn(`That attack is on ${st.targetName ?? "another icon"}.`);
     }
+    // The attack's FINAL successes: close it in the one Karma queue first (docs/archive/plans/PLAN-karma-writer.md 4).
+    if (st.testMessageId && st.areaSuccesses == null) {
+      const { closeTestForKarma } = await import("./karma.mjs");
+      try { await closeTestForKarma(st.testMessageId, { resolverCardId: message.id }); }
+      catch (err) { return ui.notifications.warn(`SR2E | The attack could not be closed to Karma: ${err.message}`); }
+    }
     const liveAtk = () => attackSuccesses(st);
     if (liveAtk() <= 0) return ui.notifications.warn("The attack missed: there is nothing to resist.");
     if (st.effect === "attribute") return await resistAttribute(defender, message, st, liveAtk);
@@ -1919,6 +1925,13 @@ export async function opposeManeuver(message) {
     if (!st || isCardResolved(live, "vr2Maneuver")) return ui.notifications.warn("That maneuver has already been opposed.");
     const opp = sync(st.opponentUuid);
     if (!opp?.isOwner) return ui.notifications.warn(`Only ${st.opponentName}'s owner or the GM can oppose.`);
+    // The maneuverer's FINAL successes (Karma included): closed in the one Karma queue (docs/archive/plans/PLAN-karma-writer.md 4).
+    let mS = st.mS;
+    if (st.testMessageId) {
+      const { closeTestForKarma } = await import("./karma.mjs");
+      try { const c = await closeTestForKarma(st.testMessageId, { resolverCardId: message.id }); if (c.test) mS = c.successes; }
+      catch (err) { return ui.notifications.warn(`SR2E | The maneuver could not be closed to Karma: ${err.message}`); }
+    }
     // The Lock-On whose rating set this TN fires here (p.104). Gone, reloaded or refused (spent elsewhere): no Lock-On.
     const lockItem = st.lock ? opp.items.get(st.lock.id) : null;
     const lockLive = !!lockItem && (lockItem.system.loadGen ?? 0) === st.lock.loadGen && activePrograms(opp).includes(lockItem)
@@ -1928,7 +1941,7 @@ export async function opposeManeuver(message) {
       label: RL("OpposeManeuver", { maneuver: MANEUVERS[st.kind], tn: oppTN }), closed: true, tnContext: { kind: "other" } });
     if (!res) return;
     if (isCardResolved(game.messages.get(message.id), "vr2Maneuver")) return ui.notifications.warn("Opposed on another device meanwhile.");
-    return postManeuverResult(st, res.successes, { resolves: message.id, oppTestId: res.testMessageId });
+    return postManeuverResult({ ...st, mS }, res.successes, { resolves: message.id, oppTestId: res.testMessageId });
   } finally { MANEUVER_IN_FLIGHT.delete(message.id); }
 }
 

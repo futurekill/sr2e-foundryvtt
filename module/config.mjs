@@ -949,10 +949,11 @@ SR2E.lifestyles = {
 // ---------------------------------------------------------------------------
 // The Karma Pool is not listed here because it is not a dicePools entry — it is
 // spent through the karma actions on chat cards, not allocated like Combat or
-// Magic. It DOES refresh with these, though: SR2EActor#refreshDicePools clears
-// system.karma.spent and .drawn alongside them, so the GM has one gesture
-// rather than two (SR2E p.191, "the full value... returns with the next
-// encounter"). Only the temporary buckets clear; karma.burned never does.
+// Magic. Nor does it refresh with them: the Karma Pool returns only with the
+// next ENCOUNTER (SR2E p.191, "the full value... returns with the next
+// encounter") — combat end and the Refresh Karma Pool macro, never an action's
+// or a Combat Turn's dice refresh. Its one writer is the active GM (karma.mjs).
+// Only the temporary buckets clear; karma.burned never does.
 SR2E.dicePools = {
   combat: "SR2E.DicePools.Combat",
   hacking: "SR2E.DicePools.Hacking",

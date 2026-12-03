@@ -484,6 +484,9 @@ async function damageSettled(holder, l) {
     const t = game.messages.get(l.messageId)?.flags?.sr2e?.test;
     const { testTotalSuccesses } = await import("./rules/sr2e-rules.mjs");
     if (t && testTotalSuccesses(t) > 0) return false;
+    // A miss is final only once closed (a reroll could still hit): the one Karma queue (docs/archive/plans/PLAN-karma-writer.md 4).
+    const { closeTestForKarma } = await import("./karma.mjs");
+    if (t && (await closeTestForKarma(l.messageId)).successes > 0) return false;
     await card(holder, `<strong>${esc(l.payload.ammoName)} missed</strong> — no successes (Rigger 2 p.59); the test is closed.`,
       { sr2e: { resolves: dep.id, closesTests: [l.messageId] } });
     return true;

@@ -13,6 +13,7 @@
 import { acvCrashCap } from "./rules/vehicle-ops-rules.mjs";
 import { gmCall, gmOp, controllerOf, isPoolClient, commitVehicleDamage, setFollowupDelivery, followId, mayResistFor, adjustStress } from "./vehicle-play.mjs";
 import { enqueueAttack } from "./engagement.mjs";
+import { closeTestForKarma } from "./karma.mjs";
 import { defenseQueue } from "./spell-defense.mjs";
 import { commitDamage } from "./drugs.mjs";
 import { findEntry, findAboard } from "./chase-state.mjs";
@@ -160,8 +161,8 @@ async function crashOp({ vehicleUuid, cid, step, op, attemptId = null, messageId
   let read = null, landNow = false;
   if (op === "record") {
     if (message?.getFlag("sr2e", "crashStep")?.attemptId !== attemptId) throw new Error("that card isn't this roll");
-    await closeTest(message);
-    read = testTotalSuccesses(message.flags.sr2e.test);
+    // Closed in the one Karma queue: a spend is counted or refused, never lost (docs/archive/plans/PLAN-karma-writer.md 4).
+    read = (await closeTestForKarma(message.id)).successes;
   }
   const out = await vq(vehicleUuid, async () => {
     const c = vehicle.getFlag("sr2e", "crashes")?.[cid];
@@ -298,15 +299,6 @@ function postOccupants(vehicle, c, tag) {
     content: `<div class="sr2e-damage-result">${head}<br>${note}${stepButtons(steps)}</div>` });
 }
 
-/** Close a Success Test card to Karma (idempotent). */
-async function closeTest(message) {
-  const st = message?.flags?.sr2e?.test;
-  if (!st || st.closed) return;
-  const { renderSuccessTestCard } = await import("./documents/actor.mjs");
-  const next = { ...st, closed: true };
-  await message.update({ content: renderSuccessTestCard(next), "flags.sr2e.test": next });
-}
-
 /**
  * Spend Control Pool dice for a rolled step with an idempotent receipt `flags.sr2e.stepSpend.<attemptId>` in the same
  * update (a retried spend under the same attempt returns what was paid).
@@ -411,7 +403,6 @@ export async function crashStepClick(message) {
 /** Record a crash roll's card (its "Apply" button; Karma first). */
 export async function crashApply(message) {
   const st = message.getFlag("sr2e", "crashStep");
-  await enqueueAttack(`karma:${message.id}`, () => closeTest(message));
   const out = await gmCall("crash", { vehicleUuid: st.vehicleUuid, cid: st.cid, step: st.step, op: "record", attemptId: st.attemptId, messageId: message.id })
     .catch(err => ({ refused: err.message }));
   if (out?.refused) warn(out.refused);

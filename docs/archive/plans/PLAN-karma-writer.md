@@ -1,5 +1,5 @@
 # Plan: the active GM is the one Karma writer; tests close to Karma in its queue
-_Draft 6 — Claude, after Codex round 5 (r5 fixes marked; r4 changes marked r4). Draft 4 was a redesign after round 3 (log in -REVIEW-LOG.md). REDESIGN: r3 #1 showed a writer that moves between
+_Draft 8 — Claude, after Codex round 7 (two r7 fixes; APPROVED for code by the user's "go"). After round 6 (r6 changes marked; r5 fixes marked; r4 changes marked r4). Draft 4 was a redesign after round 3 (log in -REVIEW-LOG.md). REDESIGN: r3 #1 showed a writer that moves between
 clients can't be fenced without a server compare-and-set, so the writer is now the ONE stable authority the system
 already relies on: the active GM (`sr2e-gm-always-present`). Backlog item "Karma on a Driving Test can race its
 resolution" (docs/BACKLOG.md)._
@@ -26,13 +26,17 @@ resolution" (docs/BACKLOG.md)._
    - `karmaCall(op, args)` = `gmCall("karma", {op, …args})` (vehicle-play.mjs's request/reply: runs locally on the
      active GM, else over the system socket, 30 s bounded). No GM → Karma is unavailable ("a GM must be connected"),
      like every other GM op.
-   - `GM_OPS.karma` dispatches to the op handlers; each runs in `karmaQueue(actorUuid)` (`enqueueAttack` key
-     `karmaPool:<uuid>`) on the GM, reading `actor.system.karma` live. Permission: the requesting user must own the
+   - `GM_OPS.karma` dispatches to the op handlers; each runs in ONE world-wide queue on the GM, `karmaQueue(fn)`
+     (r6 #2: one chain for every actor's Karma AND the Team Karma Pool — the old `_teamKarmaChain` becomes it — so a
+     team refresh always waits for a running spend, and no lock order exists to get wrong; a table's Karma traffic
+     is a few ops a minute), reading `actor.system.karma` live. Permission: the requesting user must own the
      actor (GM always may), checked on the GM like other ops — EXCEPT `close` (r4 #2, r5 #1): a defender closes the
      attacker's test (spell resistance, astral defence). The request names the resolving card
      (`karmaCall("close", {messageId, resolverCardId})`); the GM accepts it from (a) the GM, (b) an owner of the
      roller, or (c) an owner of the DEFENDER on that resolving card, and only when that card names the test (its
-     `testMessageId`, or the test is in its `closes` / `closesTests`). Any other close is refused, so a player can't
+     `testMessageId`, or the test is in its `closes` / `closesTests`) AND the card's `author` is a GM or an owner of
+     the roller (r6 #1: Foundry makes a player's own messages carry that player as author, so a player can't forge a
+     card that passes). Any other close is refused, so a player can't
      close another player's test to block their Karma. `userId` is trusted as for every `gmCall` (documented
      shortcut). Callers that run on the GM (sequencers, GM ops) pass no card (rule a).
    - **Every** write of `system.karma.spent/drawn/burned` happens inside a `karma` op. A vitest greps the module tree
@@ -43,7 +47,7 @@ resolution" (docs/BACKLOG.md)._
    - GM change: the only handoff (K5).
 2. **Card spends.** `applyKarmaToTest(message, action)` on any owner's client: (a) a spell's unclaimed Avoid-an-Oops
    goes to `decideOops` first, outside everything (r1 #7); (b) otherwise `karmaCall("spend", {messageId, action, tx})`.
-   The GM op (in `karmaQueue(roller)`): re-read the live message; refuse if closed (`state.closed`, `isTestClosed`,
+   The GM op (in `karmaQueue`): re-read the live message; refuse if closed (`state.closed`, `isTestClosed`,
    learning/substance/ritual/area checks — moved from today's method unchanged); compute the cost; roll the reroll
    dice ON THE GM (they show on every client); then
    - the debit, verified: `actor.update({buckets…, "flags.sr2e.karmaTx.<tx>": cost})`; an update that resolves
@@ -62,7 +66,7 @@ resolution" (docs/BACKLOG.md)._
    amount (a retried tx returns the recorded amount). The roll uses the PAID amount; the post-roll debit is removed.
    No refund path: the dice were paid before the roll and the roll only fails on a programming error (then the GM's
    tx record shows the payment; the GM can refund by hand) (r2 #2).
-4. **Closing a test.** `closeTestForKarma(messageId)` = `karmaCall("close", {messageId})` → in `karmaQueue(roller)`:
+4. **Closing a test.** `closeTestForKarma(messageId, { resolverCardId })` = `karmaCall("close", {messageId, resolverCardId})` (r7 #1: defender call sites pass the attacker-authored card they resolve) → in `karmaQueue`:
    re-read the live message; if not closed write `flags.sr2e.test.closed = true` + re-rendered content (leaf keys);
    **verify** the live flag is now `closed` (r3 #7) — else throw; return `{ successes: testTotalSuccesses(live),
    test: live }`. Every spend and every close of one roller's tests run in the same GM queue, so a spend either landed
@@ -94,28 +98,34 @@ resolution" (docs/BACKLOG.md)._
      the op calls `postCrashTestDue(vehicle, …, { fid: "drive-<messageId>" })` (its handler enters `vdmg:` itself;
      vfollow reconciles by fid, so a retry never duplicates and a crash between the record and the prompt is resumed
      by the next Resolve click, which finds the record and re-delivers).
-6. **Team Karma (r4 #1, #6, #7).** Model per p.191: `teamKarma` (setting, unchanged meaning: the pool's full value)
-   + a new world setting `teamKarmaUsed` (temporary use this encounter). Available = `teamKarma − teamKarmaUsed`.
-   - Draw: in `_teamKarmaChain` → `karmaQueue(actor)` (one step, both sides serialized with the actor's refresh and
-     spends): `grant = min(asked, available)`; `teamKarmaUsed += grant`; actor `drawn += grant` (verified; on failure
-     `teamKarmaUsed −= grant` in the same step). A crash between the two writes can only leave the team pool short
+6. **Team Karma (r4 #1, #6, #7; r6 #3).** Model per p.191, in ONE world setting so every change is one atomic write:
+   `teamKarmaPool = { full, used, burnt: { <tx>: n } }` (Object, GM-written, default `null`). The old Number setting
+   `teamKarma` stays registered (hidden) only to migrate: the active GM at `ready`, when `teamKarmaPool` is `null`,
+   writes `{ full: teamKarma + D, used: D, burnt: {} }`, D = the sum of every character's `drawn` (r7 #2: points held now stay
+   counted and return at the refresh) (detected by VALUE, never a schema default). Every reader (the
+   sheet's Team Karma line, the draw dialog, the macro) reads `teamPool()` = `{ full, used, available: full − used }`.
+   - Draw: in `karmaQueue` (one step, both sides serialized with the actor's refresh and
+     spends): `grant = min(asked, available)`; `used += grant`; actor `drawn += grant` (verified; on failure
+     `used −= grant` in the same step). A crash between the two writes can only leave the team pool short
      (never mint); the chat line says what was granted.
-   - A drawn point that BUYS a success is gone forever (p.191) (r5 #3): the spend op's actor debit, when `fromDrawn`
-     burns, ALSO stamps `flags.sr2e.teamBurnTx.<tx> = n` in the same verified update. Then a chain step applies
-     `teamKarma −= n, teamKarmaUsed −= n` and removes the stamp; a stamp still present (the chain step failed or the
-     GM's client stopped) is applied by `reconcileTeamBurns()` — run on the active GM at `ready` and at the start of
-     every team refresh, BEFORE `teamKarmaUsed` is reset, so a bought point can never come back. The apply step skips
-     a tx it has already removed (idempotent by tx).
+   - A drawn point that BUYS a success is gone forever (p.191) (r5 #3, r6 #3): the spend op's actor debit, when
+     `fromDrawn` burns, ALSO stamps `flags.sr2e.teamBurnTx.<tx> = n` in the same verified update. In the same queue
+     step the burn is applied to the pool in ONE setting write `{ full − n, used − n, burnt: {…, <tx>: n} }`, then
+     the actor stamp is removed. `applyTeamBurn(tx, n)` skips a tx already in `burnt` (idempotent on the setting side),
+     so a failure anywhere in between is finished by `reconcileTeamBurns()` (at `ready` and at the start of every team
+     refresh, in the queue): for each actor stamp, apply if not in `burnt`, then remove the stamp; finally prune
+     `burnt` keys no actor still stamps. A bought point never returns and is never debited twice.
      Drawn points spent temporarily (rerolls, Oops) and unused ones return with the team refresh.
-   - Contribute: chain → karmaQueue(actor): burn `give` from the actor's own unspent pool (verified), then
-     `teamKarma += give` (on failure un-burn in the same step).
+   - Contribute: in `karmaQueue`: burn `give` from the actor's own unspent pool (verified), then
+     `full += give` (on failure un-burn in the same step).
    - Team refresh (r5 #2), one chain step: `reconcileTeamBurns()`; then every character holding `drawn > 0` has it
-     cleared, each in its own `karmaQueue` (unused borrowed points evaporate, as the actor refresh already does); then
-     `teamKarmaUsed = 0`. So no point is both held by a character and available to draw. Run at combat end and from
+     cleared, inside the same step (unused borrowed points evaporate, as the actor refresh already does); then
+     `used = 0`. The whole refresh is one queue step, so no spend or burn can interleave (r6 #2). So no point is both
+     held by a character and available to draw. Run at combat end and from
      the refresh macro / the team-karma macro's new "Refresh" button. The per-actor sheet button does not refresh the
      team pool. A `drawn` clear that fails stops the step before the reset (the GM is told, retry the refresh).
    - The team-karma macro calls `SR2E.changeTeamKarma(delta)` for Add/Remove and a new queued
-     `SR2E.setTeamKarma(n)` for "Set To" (also clamps `teamKarmaUsed ≤ n`); it never writes the setting itself.
+     `SR2E.setTeamKarma(n)` for "Set To" (`full = n`, `used = min(used, n)`); it never writes the setting itself.
 7. **Refresh (and the personal p.191 fix).** `refreshDicePools({receipt, karma})`: the Karma clear happens ONLY when `karma`
    is true — the sheet's Refresh button, combat END (`_onDelete`, "next encounter"), and the refresh macro (r3 #4,
    rewritten to call `karmaCall("refresh", {actorUuid})` per character). Per-action, per-round and chase refreshes

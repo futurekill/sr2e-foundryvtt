@@ -371,6 +371,10 @@ export async function resistVehicleRam(message) {
     ok: { label: "Roll", callback: (ev, button) => ({ skill: parseInt(button.form.elements.skill?.value) || 0, pool: parseInt(button.form.elements.pool?.value) || 0 }) }
   });
   if (!form) return;
+  // The rammer's FINAL successes: closed in the one Karma queue before the claim (docs/archive/plans/PLAN-karma-writer.md 4).
+  let mine;
+  try { const { closeTestForKarma } = await import("./karma.mjs"); const c = await closeTestForKarma(st.testMessageId, { resolverCardId: message.id }); mine = c.test ? c.successes : st.successes; }
+  catch (err) { return ui.notifications.warn(`SR2E | The ram could not be closed to Karma: ${err.message}`); }
   const claimant = driver ?? oppVehicle ?? fromUuidSync(st.rammerUuid);
   if (!await once(claimant, `vram:${message.id}`)) return ui.notifications.warn("That ram is already being resolved.");
 
@@ -383,8 +387,6 @@ export async function resistVehicleRam(message) {
     : oppVehicle ? await oppVehicle.rollSuccessTest(dice, tn, { label, closed: true })
     : await SR2ESuccessRoll.successTest(dice, tn);
   const theirs = res?.successes ?? 0;
-  const { liveCastSuccesses } = await import("./combat-spells.mjs");
-  const mine = liveCastSuccesses(st.testMessageId, st.successes);
 
   let verdict, loser = null;
   if (mine === theirs) verdict = "Tie: no crash (SR2E p.107).";
@@ -575,36 +577,66 @@ GM_OPS.stress = async ({ vehicleUuid, delta, eventId, driverUuid, overhaulSucces
 };
 
 /**
- * A Driving Test resolved exactly once, by the GM in the vehicle queue against the LIVE Stress (R2 p.26): the driver's
- * owner, the vehicle's or controller's owner, or the GM may ask (plan R2 #2). Returns null if it was already resolved.
+ * A Driving Test resolved exactly once, by the GM against the LIVE Stress (R2 p.26): the driver's owner, the vehicle's
+ * or controller's owner, or the GM may ask (plan R2 #2). Resumable and idempotent (docs/archive/plans/PLAN-karma-writer.md 5): the
+ * test is closed to Karma in the one Karma queue FIRST (outside the vehicle queue — never wait while holding it) and
+ * ITS total is used; the outcome record `flags.sr2e.drive.<messageId>` and the Stress land in ONE verified update; the
+ * resolution card and the system-failure crash prompt are posted from the record, so any repeat click finishes
+ * whatever a failure left undone and posts nothing twice.
  */
 GM_OPS.drivingResolve = async ({ messageId }, user) => {
   const message = game.messages.get(messageId), st = message?.flags?.sr2e?.drivingTest;
   const vehicle = st && fromUuidSync(st.vehicleUuid);
   if (vehicle?.type !== "vehicle") throw new Error("not a Driving Test");
   if (!mayDrive(user, vehicle, st.driverUuid)) throw new Error(`${user?.name} may not resolve ${vehicle.name}'s Driving Test`);
-  return enqueueAttack(`vdmg:${vehicle.uuid}`, async () => {
-    if (!await once(vehicle, `drive:${messageId}`)) return null;
-    const test = game.messages.get(st.testMessageId)?.flags?.sr2e?.test;
-    const { testTotalSuccesses } = await import("./rules/sr2e-rules.mjs");
-    const successes = test ? testTotalSuccesses(test) : 0;
-    const ones = (test?.dice ?? []).filter(d => d.total === 1).length;
-    // Rule of One: the 1s against the skill (Pilot); a defaulting driver against the dice rolled (ruling).
-    const threshold = st.defaulted ? (test?.dice?.length ?? 0) : st.skill;
-    const failed = successes === 0;
-    const stress = vehicle.system.stressRating ?? 0;
-    const stressRoll = failed ? (await new Roll("2d6").evaluate()).total : null;
-    const ruleRoll = ruleOfOne(ones, threshold) ? (await new Roll("1d6").evaluate()).total : null;
-    const out = drivingStressOutcome({ failed, stress, body: st.body, ones, skill: threshold, stressRoll, ruleRoll,
-      stressTn: (await vehicleQuality(vehicle)).stressTn });
-    if (out.addStress) {
-      import("./vehicle-quality.mjs").then(m => m.hiddenStressPrompt(vehicle, "a Stress Rule of One")).catch(() => {});   // R2 p.84
-      const after = stress + out.addStress;   // adding never meets the permanent floor
-      await vehicle.update({ [`flags.sr2e.vstress.rule1-${messageId}`]: out.addStress, ...stressPatch({ before: stress, after, counter: overheadCounter(vehicle) }) });
+  const { closeTestForKarma } = await import("./karma.mjs");
+  const closed = vehicle.getFlag("sr2e", "drive")?.[messageId] ? null : await closeTestForKarma(st.testMessageId);
+  const rec = await enqueueAttack(`vdmg:${vehicle.uuid}`, async () => {
+    let r = vehicle.getFlag("sr2e", "drive")?.[messageId];
+    if (!r) {
+      const { testTotalSuccesses } = await import("./rules/sr2e-rules.mjs");
+      const test = closed?.test;
+      const successes = test ? testTotalSuccesses(test) : 0;
+      const ones = (test?.dice ?? []).filter(d => d.total === 1).length;
+      // Rule of One: the 1s against the skill (Pilot); a defaulting driver against the dice rolled (ruling).
+      const threshold = st.defaulted ? (test?.dice?.length ?? 0) : st.skill;
+      const failed = successes === 0;
+      const stress = vehicle.system.stressRating ?? 0;
+      const stressRoll = failed ? (await new Roll("2d6").evaluate()).total : null;
+      const ruleRoll = ruleOfOne(ones, threshold) ? (await new Roll("1d6").evaluate()).total : null;
+      const out = drivingStressOutcome({ failed, stress, body: st.body, ones, skill: threshold, stressRoll, ruleRoll,
+        stressTn: (await vehicleQuality(vehicle)).stressTn });
+      r = { successes, ones, threshold, failed, stress, stressRoll, ruleRoll, out, crash: !!out.failure, card: "" };
+      const upd = { [`flags.sr2e.drive.${messageId}`]: r };
+      if (out.addStress) {
+        const after = stress + out.addStress;   // adding never meets the permanent floor
+        Object.assign(upd, { [`flags.sr2e.vstress.rule1-${messageId}`]: out.addStress, ...stressPatch({ before: stress, after, counter: overheadCounter(vehicle) }) });
+      }
+      if (!await vehicle.update(upd) || !vehicle.getFlag("sr2e", "drive")?.[messageId]) throw new Error("the Driving Test's outcome was not saved");
+      if (out.addStress) import("./vehicle-quality.mjs").then(m => m.hiddenStressPrompt(vehicle, "a Stress Rule of One")).catch(() => {});   // R2 p.84
     }
-    return { successes, ones, threshold, failed, stress, stressRoll, ruleRoll, out };
+    if (!r.card) {
+      const posted = game.messages.find(m => m.flags?.sr2e?.resolves === messageId)
+        ?? await ChatMessage.create({ speaker: ChatMessage.getSpeaker({ actor: vehicle }), content: drivingCardContent(vehicle, st, r),
+          flags: { sr2e: { resolves: messageId, closesTests: [st.testMessageId].filter(Boolean) } } });
+      if (posted) await vehicle.update({ [`flags.sr2e.drive.${messageId}.card`]: posted.id });
+    }
+    return vehicle.getFlag("sr2e", "drive")?.[messageId] ?? r;
   });
+  // After leaving the vehicle queue (the follow-up's handler enters it): deterministic id, so a repeat is a no-op.
+  if (rec.crash) await postCrashTestDue(vehicle, "suffered a system failure", { ruleset: "rigger2", fid: `drive-${messageId}` });
+  return rec;
 };
+
+/** The resolution card's text from the outcome record. */
+function drivingCardContent(vehicle, st, r) {
+  const { successes, ones, threshold, failed, stress, stressRoll, ruleRoll, out } = r;
+  const lines = [`${successes} success${successes === 1 ? "" : "es"}, ${ones} one${ones === 1 ? "" : "s"}.`];
+  if (failed) lines.push(`Failed: the GM's Stress Test rolls ${stressRoll} against Stress ${stress}${out.failure === "stressTest" ? " — <strong>a system fails</strong>" : ": no effect"}.`);
+  if (ruleRoll != null) lines.push(`Stress Rule of One (${ones} ones ≥ ${threshold}${st.defaulted ? ", the dice rolled" : ""}): +${ruleRoll} Stress, now ${stress + ruleRoll}${out.failure === "ruleOfOne" ? ` ≥ 2 × Body ${st.body}: <strong>a system fails</strong>` : ""}.`);
+  if (out.failure) lines.push("The GM picks the major system (brakes, steering, transmission…).");
+  return `<div class="sr2e-damage-result"><strong>${esc(vehicle.name)}: Driving Test resolved</strong><br>${lines.join("<br>")}</div>`;
+}
 
 /* Multi-skill Installation Tests (R2 p.14): one round committed by the GM in the vehicle queue. */
 
@@ -1018,24 +1050,14 @@ export async function rollDrivingTest(driver, vehicle, o) {
   return res;
 }
 
-/** Resolve a Driving Test card once: the Stress Test on a failure, the Rule of One, system failures (R2 p.26). */
+/** Resolve a Driving Test card: every click goes to the GM's idempotent op, which finishes anything left undone. */
 export async function resolveDrivingTest(message) {
   const st = message.getFlag("sr2e", "drivingTest");
-  const vehicle = st && fromUuidSync(st.vehicleUuid);
-  if (!vehicle || game.messages.some(m => m.flags?.sr2e?.resolves === message.id)) return ui.notifications.warn("That Driving Test is resolved.");
+  if (!st || !fromUuidSync(st.vehicleUuid)) return ui.notifications.warn("That Driving Test's vehicle is gone.");
   let r;
   try { r = await gmCall("drivingResolve", { messageId: message.id }); }
   catch (err) { return ui.notifications.warn(`That Driving Test can't be resolved: ${err.message}`); }
-  if (!r) return ui.notifications.warn("That Driving Test is already resolved.");
-  const { successes, ones, threshold, failed, stress, stressRoll, ruleRoll, out } = r;
-  const lines = [`${successes} success${successes === 1 ? "" : "es"}, ${ones} one${ones === 1 ? "" : "s"}.`];
-  if (failed) lines.push(`Failed: the GM's Stress Test rolls ${stressRoll} against Stress ${stress}${out.failure === "stressTest" ? " — <strong>a system fails</strong>" : ": no effect"}.`);
-  if (ruleRoll != null) lines.push(`Stress Rule of One (${ones} ones ≥ ${threshold}${st.defaulted ? ", the dice rolled" : ""}): +${ruleRoll} Stress, now ${stress + ruleRoll}${out.failure === "ruleOfOne" ? ` ≥ 2 × Body ${st.body}: <strong>a system fails</strong>` : ""}.`);
-  if (out.failure) lines.push("The GM picks the major system (brakes, steering, transmission…).");
-  await ChatMessage.create({ speaker: ChatMessage.getSpeaker({ actor: vehicle }), content: `<div class="sr2e-damage-result"><strong>${esc(vehicle.name)}: Driving Test resolved</strong><br>${lines.join("<br>")}</div>`,
-    flags: { sr2e: { resolves: message.id, closesTests: [st.testMessageId].filter(Boolean) } } });
-  if (out.failure) await postCrashTestDue(vehicle, "suffered a system failure", { ruleset: "rigger2" });
-  return out;
+  return r?.out;
 }
 
 /** The GM's Stress Test (R2 p.26): 2D6 against the Stress Rating, "any time the vehicle is running". */

@@ -8,6 +8,7 @@
  * current one. Turns entangled are brought up to date lazily at each attempt
  * (advanceTurns); the one background write is the active GM folding a deleted combat.
  */
+import { closeTestForKarma } from "./karma.mjs";
 import { netTN, escapeTN, netHolds, escapeImpossible, advanceTurns } from "./rules/net-rules.mjs";
 import { isOnAstralPlane } from "./rules/astral-rules.mjs";
 import { testTotalSuccesses } from "./rules/sr2e-rules.mjs";
@@ -108,15 +109,17 @@ export async function resistNet(message) {
     c = resistContext(message);                       // re-validated live after the dialog
     if (c.err) return ui.notifications.warn(c.err);
     const tn = netTN({ net: c.st.net, largeTarget: pick.largeTarget });
+    // The attack's FINAL successes: closed in the one Karma queue before the roll (docs/archive/plans/PLAN-karma-writer.md 4, r4 #3).
+    let atk;
+    try { atk = await closeTestForKarma(c.st.testMessageId, { resolverCardId: message.id }); }
+    catch (err) { return ui.notifications.warn(`SR2E | The attack could not be closed to Karma: ${err.message}`); }
     const res = await c.actor.rollSuccessTest(diceOf(c.actor, c.st.astral), tn, {
       label: RL("NetResist", { attr: c.st.astral ? RL("AstralReaction") : AL("strength"), tn }),
       poolDice: pick.pool ? { [poolKey(c.st.astral)]: pick.pool } : {},
       isResistance: true, closed: true, tnContext: { kind: "other" }
     });
     if (!res) return;
-    // The attack's CURRENT successes, from its own test (Karma may have moved them).
-    const atk = game.messages.get(c.st.testMessageId)?.flags?.sr2e?.test;
-    const attackerSuccesses = atk ? testTotalSuccesses(atk) : c.attackerSuccesses;
+    const attackerSuccesses = atk.test ? atk.successes : c.attackerSuccesses;
     if (isCardResolved(game.messages.get(message.id), "netHit")) {
       return ui.notifications.warn("That net was resolved on another device while you rolled.");
     }

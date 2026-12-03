@@ -4134,6 +4134,59 @@ export function allocateKarmaSpend(cost, drawn = 0) {
   return { fromDrawn, fromSpent: c - fromDrawn };
 }
 
+/**
+ * The actor update for a Karma Pool spend (docs/archive/plans/PLAN-karma-writer.md 2): drawn Team Karma first; a TEMPORARY spend
+ * (reroll, Avoid an Oops, bought dice) goes to `spent`, a PERMANENT one (buying a success, p.191) to `burned`.
+ * @param {{drawn?:number, spent?:number, burned?:number}} k - The live buckets.
+ * @returns {{update: object, paid: {fromDrawn:number, fromSpent:number, fromBurned:number}}}
+ */
+export function karmaDebitUpdate(k = {}, cost, { permanent = false } = {}) {
+  const { fromDrawn, fromSpent } = allocateKarmaSpend(cost, k.drawn ?? 0);
+  const update = {};
+  if (fromDrawn) update["system.karma.drawn"] = (k.drawn ?? 0) - fromDrawn;
+  if (fromSpent) update[permanent ? "system.karma.burned" : "system.karma.spent"] = ((permanent ? k.burned : k.spent) ?? 0) + fromSpent;
+  return { update, paid: { fromDrawn, fromSpent: permanent ? 0 : fromSpent, fromBurned: permanent ? fromSpent : 0 } };
+}
+
+/** The actor update that gives back a debit that never took effect (`paid` from karmaDebitUpdate). */
+export function karmaRefundUpdate(k = {}, { fromDrawn = 0, fromSpent = 0, fromBurned = 0 } = {}) {
+  const update = {};
+  if (fromDrawn) update["system.karma.drawn"] = (k.drawn ?? 0) + fromDrawn;
+  if (fromSpent) update["system.karma.spent"] = Math.max(0, (k.spent ?? 0) - fromSpent);
+  if (fromBurned) update["system.karma.burned"] = Math.max(0, (k.burned ?? 0) - fromBurned);
+  return update;
+}
+
+/*
+ * The Team Karma Pool (p.191): "refreshes every scene or encounter, in the same way as a personal Karma Pool"; points
+ * used to buy successes are permanently lost. One world-setting object, so every change is one write
+ * (docs/archive/plans/PLAN-karma-writer.md 6): `full` = the pool's value, `used` = drawn this encounter, `burnt` = applied
+ * permanent losses by tx (so applying one twice is a no-op).
+ */
+
+/** Normalize a stored pool (null → empty). */
+export function teamPoolOf(raw) {
+  const n = (v) => Math.max(0, Math.floor(Number(v) || 0));
+  const full = n(raw?.full);
+  // `used` may exceed `full` (the GM lowered the pool while loans are held): nothing is available until the refresh.
+  return { full, used: n(raw?.used), burnt: { ...(raw?.burnt ?? {}) } };
+}
+/** Points a character may draw now. */
+export const teamAvailable = (pool) => Math.max(0, pool.full - pool.used);
+/** The pool migrated from the old Number setting: points characters hold now stay counted as used (r7 #2). */
+export const teamPoolMigrate = (oldValue, drawnSum) => teamPoolOf({ full: (Number(oldValue) || 0) + drawnSum, used: drawnSum });
+/** A draw: `{pool, grant}`. */
+export function teamDraw(pool, asked) {
+  const grant = Math.min(Math.max(0, Math.floor(Number(asked) || 0)), teamAvailable(pool));
+  return { pool: { ...pool, used: pool.used + grant }, grant };
+}
+/** A drawn point that bought a success leaves the pool for good — once per tx. */
+export function teamBurn(pool, tx, n) {
+  if (pool.burnt[tx] != null) return pool;
+  const k = Math.max(0, Math.floor(Number(n) || 0));
+  return { full: Math.max(0, pool.full - k), used: Math.max(0, pool.used - k), burnt: { ...pool.burnt, [tx]: k } };
+}
+
 // ---------------------------------------------------------------------------
 // SKILL CONCENTRATIONS AND SPECIALIZATIONS (SR2E p.70, p.191)
 // ---------------------------------------------------------------------------

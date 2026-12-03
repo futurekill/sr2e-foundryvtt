@@ -1817,7 +1817,8 @@ export class SR2ECharacterSheet extends SR2EBaseActorSheet {
     context.chargenShowForce = mt !== "none";   // every magician, physical adepts too (p.46, p.124)
 
     // Shared Team Karma Pool total (SR2E p.246) — shown on every character sheet.
-    context.teamKarma = game.settings.get("sr2e", "teamKarma") ?? 0;
+    // Available / full value: drawn points come back with the next encounter (p.191).
+    { const t = CONFIG.SR2E.teamPool(); context.teamKarma = `${t.available} / ${t.full}`; }
 
     // Shadowtalk header line (null when banter is off) — rotates daily.
     context.shadowtalk = headerBanter(this.document);

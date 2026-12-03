@@ -6,7 +6,6 @@
  * (Codex R3–R4). The test is closed to Karma before its successes fix the period; completion is refused if the
  * design changed since the start.
  */
-import { testTotalSuccesses } from "./rules/sr2e-rules.mjs";
 import { baseTime, workDone, toolBonus, teamTerms, programmingCap, sensitiveSkill, mainframeAdequate,
   PROGRAMMING_TOOLS, foldProgramming, deriveProgram, UTILITY_OPTIONS, UTILITY_OPTION_KINDS, LIMIT_TARGETS } from "./rules/vr2-options.mjs";
 import { request, addHandlers } from "./vr2ic.mjs";
@@ -14,7 +13,7 @@ import { utilityOptionsOn } from "./vr2-mode.mjs";
 import { recordEvent, eventsOf } from "./claims.mjs";
 import { claimId } from "./rules/claim-rules.mjs";
 import { coreDinabProblem, loadingTerms, loadProblems } from "./rules/vr2-frames.mjs";
-import { enqueueAttack } from "./engagement.mjs";
+import { closeTestForKarma } from "./karma.mjs";
 import { computerSkillOf } from "./data/actor-data.mjs";
 
 const esc = (s) => foundry.utils.escapeHTML(String(s ?? ""));
@@ -45,7 +44,6 @@ export const designOf = (item) => ({ name: item.name, category: item.system.cate
   ...(item.system.frameCore?.kind ? { frameCore: ["kind", "bod", "evasion", "masking", "sensor", "initPoints"]
     .reduce((o, k) => ({ ...o, [k]: item.system.frameCore[k] ?? 0 }), {}) } : {}) });
 const live = (item) => item.parent?.items.get(item.id) ?? item;
-const successesOf = (id) => { const t = game.messages.get(id)?.flags?.sr2e?.test; return t ? testTotalSuccesses(t) : 0; };
 /** The folded programming state of a program item (also the data model's and the design lock's reader). */
 export const programmingState = (item) => foldProgramming(item?.effects ? eventsOf(item) : []);
 /** Part 6a-1: a frame core's loading tasks, the same lifecycle under "load:" (p.106). */
@@ -311,20 +309,17 @@ async function workDialog(actor, item, id, fam = PROG) {
 }
 
 /**
- * The first day of work fixes the period (p.100–101): close the test to Karma, let this device's Karma spends on it
- * settle (they share one queue, and a spend that finds the test closed after paying is refunded), then record the
- * FINAL successes once. The period derives from that record only, never the card.
- * shortcut: a spend made on ANOTHER device in the same instant, already past its own post-payment closure check,
- * can still land on the card after the record; it's then not counted (that Karma is spent). Closing it fully needs
- * one Karma authority across devices; revisit if a table ever hits it.
+ * The first day of work fixes the period (p.100–101): close the test to Karma in the one Karma queue (every spend on
+ * it either landed first and is counted, or is refused — docs/archive/plans/PLAN-karma-writer.md 4), then record those FINAL
+ * successes once. The period derives from that record only, never the card.
  * False if the task failed (no successes).
  */
 async function freezePeriod(actor, item, id, fam = PROG) {
   const task = stateOf(item, fam).tasks[id];
+  const { successes } = await closeTestForKarma(task.testMessageId);
   await ChatMessage.create({ speaker: ChatMessage.getSpeaker({ actor }), content: `<div class="sr2e-item-card">${esc(item.name)}: the first day of work
     fixes the ${fam === LOAD ? "loading" : "programming"} test's successes (no more Karma on it).</div>`, flags: { sr2e: { closesTests: [task.testMessageId] } } });
-  await enqueueAttack(`karma:${task.testMessageId}`, () => true);   // this device's spends on the test have landed
-  const won = await recordEvent(live(item), `${fam}frozen:${id}`, { type: "progFrozen", task: id, successes: successesOf(task.testMessageId) });
+  const won = await recordEvent(live(item), `${fam}frozen:${id}`, { type: "progFrozen", task: id, successes });
   const t = stateOf(item, fam).tasks[id];
   if (t.end === "fail") {
     if (won) say(actor, `${esc(item.name)}: no successes on the ${fam === LOAD ? "loading" : "programming"} test — the task fails; try again (p.100).`);

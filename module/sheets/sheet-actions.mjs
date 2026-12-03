@@ -3889,11 +3889,11 @@ async function onContributeTeamKarma(event) {
 async function onDrawTeamKarma(event) {
   event.preventDefault();
   const actor = this.document;
-  const team = game.settings.get("sr2e", "teamKarma") ?? 0;
+  const team = CONFIG.SR2E.teamPool().available;
   if (team < 1) return ui.notifications.warn("The Team Karma Pool is empty.");
   const amount = await _promptTeamKarmaAmount(
     `Draw from Team Karma — ${actor.name}`,
-    `Draw shared points into this character's Karma Pool. The Team Karma Pool holds <strong>${team}</strong>. Drawing requires the team's agreement (SR2E p.246).`,
+    `Draw shared points into this character's Karma Pool. The Team Karma Pool has <strong>${team}</strong> available this encounter. Drawing requires the team's agreement (SR2E p.246).`,
     team
   );
   if (!amount) return;

@@ -261,7 +261,13 @@ export async function parryMissile(message, who = null, { pool: presetPool = nul
   const r = await actor.rollSuccessTest(actor.system.reaction?.value ?? 1, missileParryTN(st.parry.rangeTN),
     { label: `Missile Parry — Reaction vs ${missileParryTN(st.parry.rangeTN)} (Grimoire p.34)`, ...(n ? { poolDice: { combat: n } } : {}) });
   if (!r) return;
-  const after = liveAttackSuccesses(game.messages.get(message.id));
+  // The attack's FINAL successes: close it in the one Karma queue (docs/archive/plans/PLAN-karma-writer.md 4). A protector who owns
+  // nothing on the attack card may not close it: then the live total (shortcut: a late attacker spend can slip in).
+  const { closeTestForKarma } = await import("./karma.mjs");
+  let fin = null;
+  try { if (st.testMessageId) fin = await closeTestForKarma(st.testMessageId, { resolverCardId: message.id }); }
+  catch (err) { if (!/may not close/.test(err.message)) return ui.notifications.warn(`SR2E | The attack could not be closed to Karma: ${err.message}`); }
+  const after = fin?.test ? fin.successes : liveAttackSuccesses(game.messages.get(message.id));
   const caught = (r.successes ?? 0) > after;
   if (caught && isCardResolved(game.messages.get(message.id), "rangedDamage")) return ui.notifications.warn("That attack was resolved meanwhile.");
   return ChatMessage.create({ speaker: ChatMessage.getSpeaker({ actor }),

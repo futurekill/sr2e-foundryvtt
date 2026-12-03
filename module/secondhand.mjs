@@ -101,6 +101,9 @@ export async function settleSecondhandTest(message) {
   const live = game.messages.get(message.id)?.flags?.sr2e?.test ?? state;
   if (testTotalSuccesses(live) > 0) return ui.notifications.warn("The part held — it has at least one success.");
   if (isTestClosed(message.id)) return ui.notifications.info("This test is already closed.");
+  // Close to Karma and read the FINAL total: a spend either landed first (and counts) or is refused (karma.mjs).
+  const { closeTestForKarma } = await import("./karma.mjs");
+  if ((await closeTestForKarma(message.id)).successes > 0) return ui.notifications.warn("The part held — it has at least one success.");
   const settle = await ChatMessage.create({
     content: `<div class="sr2e-roll-message"><strong>${esc(state.secondhand.itemName)} fails</strong> — it must be replaced; no repair is possible (SSC p.100). A failed cyberlimb is dead weight: the GM decides its effects (Cybertechnology p.49). Its other functions (vision, smartlink, …) stop too: GM.</div>`,
     flags: { sr2e: { closesTests: [message.id], secondhandSettle: { testId: message.id, itemUuid: state.secondhand.itemUuid, applied: false } } }

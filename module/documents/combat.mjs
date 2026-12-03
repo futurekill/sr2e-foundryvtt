@@ -262,7 +262,11 @@ export class SR2ECombat extends Combat {
     // Only the client that ran _preDelete has the snapshot; deleting a combat
     // requires GM, so that client can update the actors.
     if (!actors || !game.user.isGM || this._poolRefreshMode() === "off") return;
-    for (const actor of actors) actor.refreshDicePools?.();
+    // The encounter is over: the Karma Pool returns too (p.191), and so does the Team Karma Pool.
+    const receipt = `${this.id}:end`;
+    Promise.all(actors.map(actor => actor.refreshDicePools?.({ karma: true, receipt })))
+      .then(() => CONFIG.SR2E.refreshTeamKarma?.())
+      .catch(err => console.error("SR2E | encounter refresh", err));
   }
 
   /** @override Rewinding a whole Combat Turn cannot restore spent passes. */

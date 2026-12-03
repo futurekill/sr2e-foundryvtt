@@ -57,7 +57,7 @@ import { damageBoxes as boxesForLevel, systemOperationTN, escalateAlert, netToSt
          spellLearningTN, spellLearningDays, canonicalSpellName, elementalAidsCategory, testTotalSuccesses as _testTotal,
          skillRollRating, effectiveSkillRating,
          diceSourceRuns, attributeDice, isCompleteMiss, knockdownPrompt, knockdownTestTN,
-         successesFromSource, cleanMissSuccesses, testTotalSuccesses, damageUpdateFor, drugTnFor, vehicleHit, allocateKarmaSpend, stageByNet, MELEE_VISIBILITY, conjuringLimit, elementalMaterialsCost, totemConjuringBonus, spiritAttackSummary, karmaRerollCost, reflexRecorderDice, mathSpuSkillDice } from "../rules/sr2e-rules.mjs";
+         successesFromSource, cleanMissSuccesses, testTotalSuccesses, damageUpdateFor, drugTnFor, vehicleHit, karmaDebitUpdate, karmaRefundUpdate, stageByNet, MELEE_VISIBILITY, conjuringLimit, elementalMaterialsCost, totemConjuringBonus, spiritAttackSummary, karmaRerollCost, reflexRecorderDice, mathSpuSkillDice } from "../rules/sr2e-rules.mjs";
 
 /** A localized roll label (SR2E.RollLabel.*); the English text is the label as it always read. */
 import { RL, AL } from "../util/roll-label.mjs";
@@ -72,6 +72,7 @@ import { gmCall, controllerOf, riggedInto, commitVehicleDamage, resolveCrash, sp
 import { vehicleOperationMod, vehicleSkillDice, positionOutcomes, manipulationVsVehicle } from "../rules/vehicle-play-rules.mjs";
 import { npcThreat } from "../rules/npc-rules.mjs";
 import { computerSkillOf } from "../data/actor-data.mjs";
+import { karmaCall, payKarmaDice, refreshKarma, applyTeamBurn, checked as karmaChecked } from "../karma.mjs";
 /** An attribute's display name ("Quickness"); Reaction isn't in the attribute list. */
 const attrName = (k) => (CONFIG.SR2E.attributes?.[k] ? game.i18n.localize(CONFIG.SR2E.attributes[k]) : "") || (k.charAt(0).toUpperCase() + k.slice(1));
 
@@ -624,7 +625,9 @@ export class SR2EActor extends Actor {
     // dice are rating dice. Callers whose dicePool is inflated pass an explicit
     // karmaDiceCap (the casting path passes Force).
     const karmaCap   = Math.max(0, options.karmaDiceCap ?? dicePool);
-    const karmaDice  = Math.max(0, Math.min(options.karmaDice ?? 0, karmaAvail, karmaCap));
+    // Paid BEFORE the roll by the Karma writer (the active GM), so a card spend can't take the same point between
+    // the roll and the debit (docs/archive/plans/PLAN-karma-writer.md 3). The roll uses what was actually paid.
+    const karmaDice  = await payKarmaDice(this, Math.max(0, Math.min(options.karmaDice ?? 0, karmaAvail, karmaCap)), karmaCap);
 
     // Situational misc dice the player declares in the roll dialog (SR2 has many
     // one-off bonuses/penalties in dice: Tailored Pheromones vs metahumans,
@@ -742,14 +745,6 @@ export class SR2EActor extends Actor {
       updates[`system.dicePools.${key}.value`] = Math.max(0, pool.value - amount);
       updates[`system.dicePools.${key}.max`]   = pool.max;
     }
-    if (karmaDice > 0) {
-      // Borrowed Team Karma is spent before the character's own (p.191 does not
-      // fix an order; drawn-first is what lets unused loans evaporate).
-      const k = this.system.karma ?? {};
-      const { fromDrawn, fromSpent } = allocateKarmaSpend(karmaDice, k.drawn ?? 0);
-      if (fromDrawn) updates["system.karma.drawn"] = (k.drawn ?? 0) - fromDrawn;
-      if (fromSpent) updates["system.karma.spent"] = (k.spent ?? 0) + fromSpent;
-    }
     if (Object.keys(updates).length > 0) await this.update(updates);
 
     // Return the ATTRIBUTED dice, not testResult's raw array — callers that
@@ -769,13 +764,18 @@ export class SR2EActor extends Actor {
    * With `receipt` (a staged round change, docs/archive/plans/PLAN-vehicles-phase2.md 3.0 step 5) the refresh happens at most once
    * per receipt: it is written in the same update as the pools (and on each focus with its reset), and a document
    * already carrying it is skipped, so a resumed round change never restores dice spent after the first refresh.
-   * @param {{receipt?: string}} [o]
+   * With `karma` (an encounter boundary only: combat end, the Refresh Karma Pool macro) the Karma Pool returns too.
+   * @param {{receipt?: string, karma?: boolean}} [o]
    * @returns {Promise<Actor|undefined>}
    */
-  async refreshDicePools({ receipt = null } = {}) {
+  async refreshDicePools({ receipt = null, karma = false } = {}) {
     // In the Spell Defense queue: the refresh clears committed Spell Defense,
     // which must not interleave with a grant or a resistance spend (p.132).
-    return defenseQueue(this.uuid, () => this._refreshDicePools(receipt));
+    const out = await defenseQueue(this.uuid, () => this._refreshDicePools(receipt));
+    // The Karma Pool returns only with the next ENCOUNTER (p.191) — never on an action's or a round's dice refresh.
+    // Its writer is the active GM, outside defenseQueue (docs/archive/plans/PLAN-karma-writer.md 7).
+    if (karma && this.system.karma) await refreshKarma(this, receipt ?? undefined);
+    return out;
   }
 
   /** @private */
@@ -789,17 +789,6 @@ export class SR2EActor extends Actor {
       updates["system.dicePools.control.value"] = Math.max(0, (ctl.max ?? 0) - held);
       updates["system.dicePools.control.max"] = ctl.max;
       if (ctl.value === updates["system.dicePools.control.value"]) { delete updates["system.dicePools.control.value"]; delete updates["system.dicePools.control.max"]; }
-    }
-
-    // Karma Pool returns with the next encounter (SR2E p.191), so it refreshes
-    // on the same gesture as the dice pools — one habit for the GM, not two.
-    // Only the TEMPORARY buckets clear: `burned` is untouched, which is what
-    // makes "gone (pffft!) forever" structurally true rather than remembered.
-    // Unused drawn Team Karma evaporates rather than becoming the character's.
-    const k = this.system.karma;
-    if (k && fresh) {
-      if ((k.spent ?? 0) !== 0) updates["system.karma.spent"] = 0;
-      if ((k.drawn ?? 0) !== 0) updates["system.karma.drawn"] = 0;
     }
     // Spell focus dice refresh on exactly this path — the book says to treat them "exactly like Magic Pool dice for
     // the purposes of when they refresh" (p.137). `spent` lives on embedded items, so this is NOT behind the actor
@@ -822,172 +811,115 @@ export class SR2EActor extends Actor {
   }
 
   /**
-   * Spend Karma Pool TEMPORARILY (rerolls, avoiding an Oops, bought dice).
-   * Returns with the next encounter — see refreshDicePools.
-   * Borrowed Team Karma goes first (SR2E p.191).
-   * @param {number} cost
-   * @private
-   */
-  async _spendKarmaPool(cost) {
-    const k = this.system.karma ?? {};
-    const { fromDrawn, fromSpent } = allocateKarmaSpend(cost, k.drawn ?? 0);
-    const update = {};
-    if (fromDrawn) update["system.karma.drawn"] = (k.drawn ?? 0) - fromDrawn;
-    if (fromSpent) update["system.karma.spent"] = (k.spent ?? 0) + fromSpent;
-    if (Object.keys(update).length) await this.update(update);
-    return { fromDrawn, fromSpent };
-  }
-
-  /**
-   * Spend Karma Pool PERMANENTLY (buying successes). p.191: those points are
-   * "gone (pffft!) forever… They do not refresh with the pool in the next
-   * scene."
-   *
-   * A point bought with BORROWED Team Karma burns the loan, not the character's
-   * own capacity — the shared pool was already debited when the points were
-   * drawn, so charging `burned` as well would take the same point twice.
-   * @param {number} cost
-   * @private
-   */
-  async _burnKarmaPool(cost) {
-    const k = this.system.karma ?? {};
-    const { fromDrawn, fromSpent } = allocateKarmaSpend(cost, k.drawn ?? 0);
-    const update = {};
-    if (fromDrawn) update["system.karma.drawn"] = (k.drawn ?? 0) - fromDrawn;
-    if (fromSpent) update["system.karma.burned"] = (k.burned ?? 0) + fromSpent;
-    if (Object.keys(update).length) await this.update(update);
-    return { fromDrawn, fromBurned: fromSpent };
-  }
-
-  /** Give back a spend that never took effect (the result of _spendKarmaPool / _burnKarmaPool). */
-  async _refundKarma({ fromDrawn = 0, fromSpent = 0, fromBurned = 0 } = {}) {
-    const k = this.system.karma ?? {};
-    const update = {};
-    if (fromDrawn) update["system.karma.drawn"] = (k.drawn ?? 0) + fromDrawn;
-    if (fromSpent) update["system.karma.spent"] = Math.max(0, (k.spent ?? 0) - fromSpent);
-    if (fromBurned) update["system.karma.burned"] = Math.max(0, (k.burned ?? 0) - fromBurned);
-    if (Object.keys(update).length) await this.update(update);
-  }
-
-  /**
-   * Apply a Karma Pool action to a previously-rolled success test card.
-   * Invoked from the chat-card buttons (see renderChatMessageHTML in sr2e.mjs).
-   *
+   * Apply a Karma Pool action to a previously-rolled success test card ("reroll", "avoidGlitch", "buySuccess").
+   * Invoked from the chat-card buttons (sr2e.mjs) on any owner's client. The spend itself runs on the Karma writer,
+   * the active GM, in the one Karma queue (docs/archive/plans/PLAN-karma-writer.md 2): `_karmaSpendOnGM`.
    * @param {ChatMessage} message - The chat message holding the test state.
-   * @param {string} action - "reroll", "avoidGlitch", or "buySuccess".
+   * @param {string} action
    */
-  async applyKarmaToTest(message, action, { oopsClaimed = false, _treatmentQueued = false } = {}) {
-    // A treatment test: only the medic's writer spends Karma on it, serialized with Apply (docs/archive/plans/PLAN-treatment.md 4).
-    if (!_treatmentQueued && message.getFlag("sr2e", "treatmentTest")) {
-      const { treatmentKarmaGate } = await import("../treatment.mjs");
-      return treatmentKarmaGate(this, message, () => this.applyKarmaToTest(message, action, { oopsClaimed, _treatmentQueued: true }));
+  async applyKarmaToTest(message, action, { oopsClaimed = false } = {}) {
+    // A spell's misfire has ONE decision (docs/archive/plans/PLAN-combat-spells.md P1.4) — outside the Karma queue,
+    // because decideOops comes back here with the claim (r1 #7).
+    if (action === "avoidGlitch" && message.getFlag("sr2e", "spellCast") && !oopsClaimed) {
+      const st = message.getFlag("sr2e", "test");
+      if (!st?.criticalGlitch || st.glitchAvoided) return;
+      return decideOops(message, "avoided");
     }
-    const state = foundry.utils.deepClone(message.getFlag("sr2e", "test"));
-    if (!state) return;
+    let r;
+    try { r = await karmaCall("spend", { messageId: message.id, action, tx: foundry.utils.randomID(16), oopsClaimed }); }
+    catch (err) { return ui.notifications.warn(`SR2E | Karma not spent: ${err.message}`); }
+    if (r?.warn) ui.notifications.warn(r.warn);
+    return r;
+  }
+
+  /**
+   * The spend, on the active GM inside the Karma queue (karma.mjs OPS.spend). Returns `{warn}` when refused,
+   * `{state}` when the card changed, or null for a no-op. A retried `tx` (a lost reply) changes nothing again.
+   * @private
+   */
+  async _karmaSpendOnGM(message, action, { tx, oopsClaimed = false } = {}) {
+    const live = game.messages.get(message.id);
+    const state = foundry.utils.deepClone(live?.getFlag("sr2e", "test"));
+    if (!state) return null;
+    if (tx && (this.getFlag("sr2e", "karmaTx")?.[tx] != null || state.karmaTx?.[tx])) return null;
     const karmaAvail = this.system.karma?.pool ?? 0;
-    let newRolls = null, paid = null;
     // A completed or failed learning attempt is final: no more Karma on it.
-    if (learningClosed(state)) {
-      return ui.notifications.warn("That learning attempt is already complete — its test is closed.");
-    }
-    // A test that decided an astral exchange (or its resistance) is final.
-    if (state.closed || isTestClosed(message.id)) {
-      return ui.notifications.warn("That test decided an exchange that is already resolved — it is closed to Karma.");
-    }
-    // A substance roll counts at its own time; once substance time has moved
-    // past it, its result is settled (docs/archive/plans/PLAN-addiction.md, option A).
-    const sub = message.getFlag("sr2e", "substanceTest");
-    if (sub && substanceKarmaClosed(this, sub.eventId)) {
-      return ui.notifications.warn("Time has moved on since that test — its result is settled; Karma no longer applies.");
-    }
-    // A ritual's tests are the GM's (p.135): only the client running it spends Karma.
-    if (message.getFlag("sr2e", "ritualTest") && !game.users.activeGM?.isSelf) {
-      return ui.notifications.warn("Karma on a ritual's tests is spent by the GM running the ritual.");
-    }
+    if (learningClosed(state)) return { warn: "That learning attempt is already complete — its test is closed." };
+    // A test that decided an exchange (or its resistance) is final.
+    if (state.closed || isTestClosed(live.id)) return { warn: "That test decided an exchange that is already resolved — it is closed to Karma." };
+    // A substance roll counts at its own time; once substance time has moved past it, its result is settled
+    // (docs/archive/plans/PLAN-addiction.md, option A).
+    const sub = live.getFlag("sr2e", "substanceTest");
+    if (sub && substanceKarmaClosed(this, sub.eventId)) return { warn: "Time has moved on since that test — its result is settled; Karma no longer applies." };
     // Enforced here, not just hidden on the card: a macro can call this too.
     if (state.areaCast && (action === "reroll" || action === "buySuccess")) {
-      return ui.notifications.warn("Karma rerolls and bought successes on a multi-target area spell are GM adjudication (SR2E p.130).");
+      return { warn: "Karma rerolls and bought successes on a multi-target area spell are GM adjudication (SR2E p.130)." };
     }
 
+    let newRolls = null, cost = 0, permanent = false;
+    const changed = {};
     if (action === "reroll") {
-      // Reroll ALL failed dice; cost escalates by 1 per repeat (SR2E p.191,
-      // "Re-rolling Failures": "each time it is done on a single test the Karma
-      // cost goes up by 1, until all the dice are successes or the character
-      // runs out of Karma").
-      //
-      // A Rule of One disaster closes the test to rerolling ENTIRELY, whether
-      // or not it was bought off. p.191, "Avoid an Oops": paying 1 Karma
-      // "does not allow a re-roll, but does turn the disaster into a simple
-      // failure. Additional Karma cannot be spent on the failure." The guard
-      // used to be `criticalGlitch && !glitchAvoided`, which meant paying to
-      // avoid the Oops UNLOCKED rerolling — the opposite of the rule.
-      if (state.criticalGlitch) return;
+      // Reroll ALL failed dice; the cost goes up by 1 per repeat (p.191, "Re-rolling Failures"). A Rule of One
+      // disaster closes the test to rerolling ENTIRELY, bought off or not ("Additional Karma cannot be spent").
+      if (state.criticalGlitch) return null;
       const failedIdx = state.dice.map((d, i) => d.success ? -1 : i).filter(i => i >= 0);
-      if (failedIdx.length === 0) return;
-      const cost = karmaRerollCost(state, failedIdx.length);
-      if (karmaAvail < cost) {
-        return ui.notifications.warn(`Rerolling failures costs ${cost} Karma Pool — only ${karmaAvail} available.`);
-      }
+      if (failedIdx.length === 0) return null;
+      cost = karmaRerollCost(state, failedIdx.length);
+      if (karmaAvail < cost) return { warn: `Rerolling failures costs ${cost} Karma Pool — only ${karmaAvail} available.` };
       const reroll = await SR2ESuccessRoll.successTest(failedIdx.length, state.tn);
       failedIdx.forEach((dieIdx, j) => {
-        // Carry the provenance across: the spread would otherwise drop
-        // sourceKey/sourceLabel and the die would fall out of its group.
-        state.dice[dieIdx] = {
-          ...reroll.dice[j], rerolled: true,
-          sourceKey:   state.dice[dieIdx].sourceKey,
-          sourceLabel: state.dice[dieIdx].sourceLabel
-        };
+        // Carry the provenance across: the spread would otherwise drop sourceKey/sourceLabel.
+        state.dice[dieIdx] = { ...reroll.dice[j], rerolled: true,
+          sourceKey: state.dice[dieIdx].sourceKey, sourceLabel: state.dice[dieIdx].sourceLabel };
       });
       state.rerolls = (state.rerolls ?? 0) + 1;
+      Object.assign(changed, { dice: state.dice, rerolls: state.rerolls });
       newRolls = reroll.rolls;
-      paid = await this._spendKarmaPool(cost);
-
     } else if (action === "avoidGlitch") {
-      // All-1s disaster → simple failure for 1 Karma; no further Karma allowed
-      if (!state.criticalGlitch || state.glitchAvoided) return;
-      // A spell's misfire has ONE decision (docs/archive/plans/PLAN-combat-spells.md P1.4).
-      if (message.getFlag("sr2e", "spellCast") && !oopsClaimed) return decideOops(message, "avoided");
-      if (karmaAvail < 1) return ui.notifications.warn("No Karma Pool available.");
+      // All-1s disaster → simple failure for 1 Karma; no further Karma allowed.
+      if (!state.criticalGlitch || state.glitchAvoided) return null;
+      if (live.getFlag("sr2e", "spellCast") && !oopsClaimed) return null;   // the claimed decision only (decideOops)
+      if (karmaAvail < 1) return { warn: "No Karma Pool available." };
+      cost = 1;
       state.glitchAvoided = true;
-      paid = await this._spendKarmaPool(1);
-
+      changed.glitchAvoided = true;
     } else if (action === "buySuccess") {
-      // 1 Karma per raw success; requires a natural success; PERMANENT spend.
-      // The pool value drops and does not come back on refresh — the GM/player
-      // should not restore these points when refreshing the pool per encounter.
-      // Same p.191 closure as above: nothing further may be bought on a Rule of
-      // One failure. An all-ones roll has no natural successes either, so the
-      // condition below would refuse it anyway — but that is a coincidence of
-      // the arithmetic, and the rule deserves to be stated rather than relied on.
-      if (state.criticalGlitch) return;
-      const natural = state.dice.filter(d => d.success).length;
-      if (natural < 1) {
-        return ui.notifications.warn("Buying successes requires at least 1 natural success (SR2E p.190).");
-      }
-      if (karmaAvail < 1) return ui.notifications.warn("No Karma Pool available.");
+      // 1 Karma per raw success; needs a natural success; PERMANENT (p.191, "gone (pffft!) forever"). Nothing may be
+      // bought on a Rule of One failure either.
+      if (state.criticalGlitch) return null;
+      if (state.dice.filter(d => d.success).length < 1) return { warn: "Buying successes requires at least 1 natural success (SR2E p.190)." };
+      if (karmaAvail < 1) return { warn: "No Karma Pool available." };
+      cost = 1; permanent = true;
       state.boughtSuccesses = (state.boughtSuccesses ?? 0) + 1;
-      paid = await this._burnKarmaPool(1);
+      changed.boughtSuccesses = state.boughtSuccesses;
+    } else return null;
 
-    } else {
-      return;
+    // The debit, verified, with its receipt (a drawn point that buys a success also stamps its Team Karma burn).
+    const k = this.system.karma ?? {};
+    const { update, paid } = karmaDebitUpdate(k, cost, { permanent });
+    update[`flags.sr2e.karmaTx.${tx}`] = cost;
+    const teamBurnN = permanent ? paid.fromDrawn : 0;
+    if (teamBurnN) update[`flags.sr2e.teamBurnTx.${tx}`] = teamBurnN;
+    await karmaChecked(this, update);
+    // The card: LEAF keys only, so it can never revert a close (docs/archive/plans/PLAN-karma-writer.md 2).
+    const card = { content: renderSuccessTestCard(state), [`flags.sr2e.test.karmaTx.${tx}`]: true };
+    for (const [key, v] of Object.entries(changed)) card[`flags.sr2e.test.${key}`] = v;
+    if (newRolls) card.rolls = [...live.rolls, ...newRolls].map(r => JSON.stringify(r));
+    try { await karmaChecked(live, card, "test card"); }
+    catch (err) {
+      const undo = karmaRefundUpdate(this.system.karma ?? {}, paid);
+      await karmaChecked(this, { ...undo, [`flags.sr2e.karmaTx.-=${tx}`]: null, ...(teamBurnN ? { [`flags.sr2e.teamBurnTx.-=${tx}`]: null } : {}) })
+        .catch(e => console.error("SR2E | Karma refund", e));
+      return { warn: `The card could not be updated, so the Karma was refunded (${err.message}).` };
     }
+    if (teamBurnN) await applyTeamBurn(this, tx, teamBurnN);
+    return { state };
+  }
 
-    // Re-checked after paying: a resistance may have closed the test meanwhile
-    // (docs/archive/plans/PLAN-combat-spells.md P1.5). The spend never took effect, so it comes back.
-    if (game.messages.get(message.id)?.flags?.sr2e?.test?.closed || isTestClosed(message.id)) {
-      await this._refundKarma(paid ?? {});
-      return ui.notifications.warn("That test was closed by a resistance while you spent Karma — the Karma was refunded.");
-    }
-    const updateData = {
-      content: renderSuccessTestCard(state),
-      "flags.sr2e.test": state
-    };
-    if (newRolls) {
-      updateData.rolls = [...message.rolls, ...newRolls].map(r => JSON.stringify(r));
-    }
-    await message.update(updateData);
-    // The ledger first: a dependent-card failure mustn't stop it (and the next
-    // settle re-reads the card anyway, Codex 3–6 #2).
+  /** After a spend landed (outside the Karma queue): the substance ledger, then the dependent cards. @private */
+  async _afterKarmaSpend(message, state) {
+    // The ledger first: a dependent-card failure mustn't stop it (and the next settle re-reads the card anyway).
+    const sub = message.getFlag("sr2e", "substanceTest");
     if (sub) await reconcileSubstanceTest(this, sub.eventId, state, sub.gen).catch(err => console.error("SR2E | substance Karma sync", err));
     await this._syncDependentCards(message.id, state);
   }

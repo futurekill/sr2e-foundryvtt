@@ -1400,3 +1400,17 @@ missile leaves play (vehicle-chase "Extended-range missiles"). Code review log: 
 Manual: on a scene with tokens, fire a guided missile at a car 3 km away in a chase; roll its Driver Points and
 closing test from the chase panel; Ram when in reach; check the damage card. Jam a network whose deck is out of range
 while one drone is near you; check the owner's deck panel shows the partial operation.
+
+## One Karma writer (0.178.0; docs/archive/plans/PLAN-karma-writer.md) — `sr2e.karma-writer` batch
+Automated (GM client): parallel spends from 1 point, Karma dice vs a card spend, a retried tx, spend vs close, a
+hook-cancelled debit, a close refused for an unrelated player, refresh receipts, combat action vs combat end, Team
+Karma draw / contribute / burn / refresh / stray burn stamp, a draw racing a refresh.
+- [ ] Two clients (player + GM): the player rerolls failures and buys a success on their own card → the card and the
+  sheet update; the player's Karma Pool falls by the cost.
+- [ ] Two clients: the player clicks Buy Success while the GM clicks Resolve on the player's Driving Test → the
+  resolution card's successes equal the test card's final successes.
+- [ ] Two clients: the player resists an astral attack after spending Karma on the defence → the resolution uses the
+  new total.
+- [ ] GM offline: a player's Karma button warns that a GM must be connected and changes nothing.
+- [ ] Combat Pool refresh per action leaves spent Karma; deleting the combat returns it and refreshes the Team Karma
+  Pool (the sheet shows "available / full").

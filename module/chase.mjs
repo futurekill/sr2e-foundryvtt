@@ -13,11 +13,11 @@ import { hasLegs } from "./rules/vehicle-ops-rules.mjs";
 import { guidanceDrivingMod } from "./vehicle-missiles.mjs";
 import { gmCall, gmOp, isPoolClient, adjustStress, r2SpeedOf, spendPosition, setChaseRoute, riggedInto } from "./vehicle-play.mjs";
 import { enqueueAttack } from "./engagement.mjs";
+import { closeTestForKarma } from "./karma.mjs";
 import { defenseQueue } from "./spell-defense.mjs";
 import { chaseOf, findEntry, findAboard, activeChases, actionOf, poolsLocked, chaseUnion, actingActorOf, operatorOf } from "./chase-state.mjs";
 import * as RCN from "./rc-net.mjs";
 import { isRigger2 } from "./vehicle-mode.mjs";
-import { testTotalSuccesses } from "./rules/sr2e-rules.mjs";
 import { npcThreat } from "./rules/npc-rules.mjs";
 import { VEHICLE_POINTS, TERRAIN_POINTS, r2ClassFor, speedPoints, maneuverScore, accelerateTN, positioningTN, hidingTN,
          relocatingTN, applySpeedChange, ramEntitled, stopAtPoint, closeDistance, NPC_RELOCATE_TURNS,
@@ -397,24 +397,14 @@ async function arm({ combatId, aid }, user) {
   });
 }
 
-/** Close a Success Test card to Karma (idempotent). */
-async function closeTest(message) {
-  const st = message.flags?.sr2e?.test;
-  if (!st || st.closed) return;
-  const { renderSuccessTestCard } = await import("./documents/actor.mjs");
-  const next = { ...st, closed: true };
-  await message.update({ content: renderSuccessTestCard(next), "flags.sr2e.test": next });
-}
-
 /**
- * The roll a card carries: the Open Test total, or the Success Test's final successes. The Apply button closed the
- * test on the roller's client first; the GM's close pass closes any card still open (a roll left unapplied).
+ * The roll a card carries: the Open Test total, or the Success Test's final successes — read from the close in the
+ * one Karma queue (docs/archive/plans/PLAN-karma-writer.md 4), so a Karma spend is either counted or refused, never lost.
  */
 async function readCard(message, a) {
   if (a.kind === "dp") return { value: Math.max(0, Number(message.rolls?.[0]?.total) || 0) };
   if (!message.flags?.sr2e?.test) throw new Error("that card has no test");
-  await closeTest(message);
-  return { successes: testTotalSuccesses(message.flags.sr2e.test) };
+  return { successes: (await closeTestForKarma(message.id)).successes };
 }
 
 /**
@@ -1203,9 +1193,7 @@ export function bindChaseCard(message, html) {
     div.innerHTML = `<button type="button" class="sr2e-resist-btn"><i class="fas fa-check"></i> Apply to the chase</button>`;
     div.querySelector("button").addEventListener("click", async () => {
       try {
-        // Close the test to Karma in the same per-card queue Karma uses on this client, so no reroll can land after
-        // the result the GM records (sr2e.mjs karma:<messageId>).
-        await enqueueAttack(`karma:${message.id}`, () => closeTest(message));
+        // The GM's op closes the test to Karma in the one Karma queue and records ITS total (readCard).
         const out = await gmCall("chaseResolve", { combatId: tag.combatId, aid: tag.aid, messageId: message.id });
         if (out?.refused) ui.notifications.warn(`SR2E | ${out.refused}`);
         div.innerHTML = `<em>${out?.refused ? `Not counted (${esc(out.refused)}).` : "Applied to the chase."}</em>`;

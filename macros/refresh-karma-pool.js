@@ -20,8 +20,10 @@
  * minimum of 1 — rounded the wrong way, and invented a floor the rule does not
  * have. The system now owns the arithmetic.
  *
- * Also available on any actor via the standard pool refresh, which clears the
- * Karma Pool alongside Combat/Magic/Control/Hacking.
+ * The dice-pool refreshes (each action, each Combat Turn, the sheet's Reset
+ * button) never touch the Karma Pool: it returns only with the next ENCOUNTER.
+ * Ending a combat refreshes it too. The Team Karma Pool refreshes with it.
+ * The writes go through the system's one Karma writer (the active GM's queue).
  *
  * GM only.
  */
@@ -64,7 +66,7 @@ const confirmed = await foundry.applications.api.DialogV2.confirm({
       Return each character's Karma Pool for the next encounter (SR2E p.191).
       Capacity is Career Karma &divide; 10, <strong>rounded up</strong>, less any
       Karma permanently spent buying successes &mdash; which does not come back.
-      Unused Team Karma loans lapse.
+      Unused Team Karma loans lapse, and the Team Karma Pool refreshes.
     </p>
     <ul style="list-style:none;margin:0;padding:0;font-size:13px;">${listHtml}</ul>`,
   rejectClose: false
@@ -72,10 +74,8 @@ const confirmed = await foundry.applications.api.DialogV2.confirm({
 
 if (!confirmed) return;
 
-await Promise.all(rows.map(r => r.actor.update({
-  "system.karma.spent": 0,
-  "system.karma.drawn": 0
-})));
+for (const r of rows) await CONFIG.SR2E.refreshKarma(r.actor);
+await CONFIG.SR2E.refreshTeamKarma();
 
 ChatMessage.create({
   speaker: { alias: "SR2E" },
