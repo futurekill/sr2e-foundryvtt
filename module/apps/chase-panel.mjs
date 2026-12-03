@@ -66,6 +66,7 @@ export class ChasePanel extends HandlebarsApplicationMixin(ApplicationV2) {
       const doc = fromUuidSync(e.uuid), t = turn[eid] ?? {};
       const stats = e.kind === "vehicle" ? vehicleStats(doc) : null;
       const cls = e.kind === "vehicle" ? classOf(doc) : null;
+      const missile = !!doc?.getFlag?.("sr2e", "missile");   // an extended-range missile (6b.3) has no Vehicle Points class
       const mine = e.kind === "vehicle" && owns(e.driver);
       const joined = (e.joinedRound ?? 1) <= r;
       const dpBusy = t.dpSlot && live.some(([aid]) => aid === t.dpSlot);
@@ -73,8 +74,9 @@ export class ChasePanel extends HandlebarsApplicationMixin(ApplicationV2) {
         eid, kind: e.kind, name: doc?.name ?? "(missing)", img: doc?.img, driver: nameOf(e.driver), driverUuid: e.driver,
         aboard: (e.aboard ?? []).map(nameOf).join(", "), aboardChips: (e.aboard ?? []).map(u => ({ uuid: u, name: nameOf(u) })), group: e.group ?? "",
         speed: e.speed ?? 0, terrain: e.terrain, autonav: e.autonav, rating: stats?.speedRating, maxSpeed: stats ? Math.floor(stats.speedRating * 1.5) : null,
-        cls: cls ? `${R2_CLASS_LABELS[cls]} ${VEHICLE_POINTS[cls] >= 0 ? "+" : ""}${VEHICLE_POINTS[cls]}` : (e.kind === "vehicle" ? "no class (drone: Part 5)" : "pedestrian"),
-        noClass: e.kind === "vehicle" && !cls,
+        cls: cls ? `${R2_CLASS_LABELS[cls]} ${VEHICLE_POINTS[cls] >= 0 ? "+" : ""}${VEHICLE_POINTS[cls]}`
+          : missile ? "guided missile (p.89)" : e.kind === "vehicle" ? "no class: 0 Vehicle Points" : "pedestrian",
+        noClass: e.kind === "vehicle" && !cls && !missile,
         ms: t.ms, msParts: t.pedestrian ? `Quickness ${t.ms}` : t.vp != null
           ? `VP ${t.vp} TP ${t.tp} SP ${t.sp} DP ${t.dp?.value ?? "?"}${t.positionBonus ? ` +${t.positionBonus} pos` : ""}${t.escapeBonus ? ` +${t.escapeBonus} escape` : ""}` : "",
         over: !!t.over, joined, joinsAt: e.joinedRound,

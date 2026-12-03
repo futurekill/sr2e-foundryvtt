@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- The chase window labelled an extended-range missile and a classless drone "no class (drone: Part 5)" (a
+  developer note). A missile now reads "guided missile (p.89)" with no warning; a drone reads "no class: 0 Vehicle
+  Points".
+
 ## 0.176.1 — 2026-12-03
 
 ### Fixed
