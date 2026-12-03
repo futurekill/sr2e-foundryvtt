@@ -12062,7 +12062,7 @@ function stubWorldSettings(keys) {
       const wait = (ms) => new Promise(r => setTimeout(r, ms));
       const withFaces = async (faces, fn) => {
         const orig = CONFIG.Dice.randomUniform; const q = [...faces];
-        CONFIG.Dice.randomUniform = () => q.length ? (6.5 - q.shift()) / 6 : orig();
+        CONFIG.Dice.randomUniform = () => q.length ? (6.5 - q.shift()) / 6 : 5.5 / 6;   // past the list: a 1 (a miss, never explodes), never a random die
         try { return await fn(); } finally { CONFIG.Dice.randomUniform = orig; }
       };
       // Click a named button on every dialog that opens while `fn` runs.
@@ -12335,7 +12335,7 @@ function stubWorldSettings(keys) {
       const wait = (ms) => new Promise(r => setTimeout(r, ms));
       const withFaces = async (faces, fn) => {
         const orig = CONFIG.Dice.randomUniform; const q = [...faces];
-        CONFIG.Dice.randomUniform = () => q.length ? (6.5 - q.shift()) / 6 : orig();
+        CONFIG.Dice.randomUniform = () => q.length ? (6.5 - q.shift()) / 6 : 5.5 / 6;   // past the list: a 1 (a miss, never explodes), never a random die
         try { return await fn(); } finally { CONFIG.Dice.randomUniform = orig; }
       };
       const clicking = async (action, fn, setup = null) => {
@@ -12661,7 +12661,7 @@ function stubWorldSettings(keys) {
       const settle = async (pred, ms = 6000) => { const t = Date.now(); while (Date.now() - t < ms) { if (pred()) return true; await wait(100); } return false; };
       const withFaces = async (faces, fn) => {
         const orig = CONFIG.Dice.randomUniform; const q = [...faces];
-        CONFIG.Dice.randomUniform = () => q.length ? (6.5 - q.shift()) / 6 : orig();
+        CONFIG.Dice.randomUniform = () => q.length ? (6.5 - q.shift()) / 6 : 5.5 / 6;   // past the list: a 1 (a miss, never explodes), never a random die
         try { return await fn(); } finally { CONFIG.Dice.randomUniform = orig; }
       };
       const clicking = async (action, fn, setup = null) => {
@@ -12887,7 +12887,7 @@ function stubWorldSettings(keys) {
       const settle = async (pred, ms = 6000) => { const t = Date.now(); while (Date.now() - t < ms) { if (pred()) return true; await wait(100); } return false; };
       const withFaces = async (faces, fn) => {
         const orig = CONFIG.Dice.randomUniform; const q = [...faces];
-        CONFIG.Dice.randomUniform = () => q.length ? (6.5 - q.shift()) / 6 : orig();
+        CONFIG.Dice.randomUniform = () => q.length ? (6.5 - q.shift()) / 6 : 5.5 / 6;   // past the list: a 1 (a miss, never explodes), never a random die
         try { return await fn(); } finally { CONFIG.Dice.randomUniform = orig; }
       };
       const clicking = async (action, fn, setup = null) => {
@@ -13087,7 +13087,7 @@ function stubWorldSettings(keys) {
       const settle = async (pred, ms = 6000) => { const t = Date.now(); while (Date.now() - t < ms) { if (pred()) return true; await wait(100); } return false; };
       const withFaces = async (faces, fn) => {
         const orig = CONFIG.Dice.randomUniform; const q = [...faces];
-        CONFIG.Dice.randomUniform = () => q.length ? (6.5 - q.shift()) / 6 : orig();
+        CONFIG.Dice.randomUniform = () => q.length ? (6.5 - q.shift()) / 6 : 5.5 / 6;   // past the list: a 1 (a miss, never explodes), never a random die
         try { return await fn(); } finally { CONFIG.Dice.randomUniform = orig; }
       };
       const clicking = async (action, fn, setup = null) => {
@@ -14830,7 +14830,7 @@ function stubWorldSettings(keys) {
       const settle = async (pred, ms = 6000) => { const t = Date.now(); while (Date.now() - t < ms) { if (pred()) return true; await wait(100); } return false; };
       const withFaces = async (faces, fn) => {
         const orig = CONFIG.Dice.randomUniform; const q = [...faces];
-        CONFIG.Dice.randomUniform = () => q.length ? (6.5 - q.shift()) / 6 : orig();
+        CONFIG.Dice.randomUniform = () => q.length ? (6.5 - q.shift()) / 6 : 5.5 / 6;   // past the list: a 1 (a miss, never explodes), never a random die
         try { return await fn(); } finally { CONFIG.Dice.randomUniform = orig; }
       };
       const clicking = async (action, fn, setup = null) => {
@@ -14997,7 +14997,8 @@ function stubWorldSettings(keys) {
         const h = await host("Quench UO DINAB Host");
         const a = await decker("Quench UO Boxer", [["Browse", 4, { options: [{ kind: "dinab", rating: 2 }] }]]);
         const p = () => a.items.getName("Browse");
-        await withFaces([2, 2], () => a.rollSystemOperation(h, "locateFile", { dinab: true }));
+        // Every die a 2: the program misses and the host (Detection Factor 2) wins — no die left to chance.
+        await withFaces(Array(30).fill(2), () => a.rollSystemOperation(h, "locateFile", { dinab: true }));
         assert.equal(V.dinabLeft(p()), 1, "defeated by the host: −1");
         await withFaces([1], () => a.rollSystemOperation(h, "locateFile", { dinab: true }));
         assert.isFalse(V.usablePrograms(a).includes(p()), "all 1s: the program crashes");
@@ -15121,7 +15122,7 @@ function stubWorldSettings(keys) {
         const a = await decker("Quench UO CR Boxer", [["Browse", 4, { options: [{ kind: "dinab", rating: 2 }] }]]);
         const p = () => a.items.getName("Browse");
         // #1: the checkbox in the sheet's dialog runs the DINAB (2 dice, lost → −1), not the decker's Computer.
-        await clicking("run", () => withFaces([2, 2], () => a.sheet.options.actions.systemOperation.call(a.sheet, new Event("click"), null)), (el) => {
+        await clicking("run", () => withFaces(Array(30).fill(2), () => a.sheet.options.actions.systemOperation.call(a.sheet, new Event("click"), null)), (el) => {   // the host wins every time
           const hs = el?.querySelector('select[name="host"]'); if (hs) hs.value = h.id;
           const op = el?.querySelector('select[name="operation"]'); if (op) op.value = "locateFile";
           const d = el?.querySelector('input[name="dinab"]'); if (d) d.checked = true;
@@ -15169,7 +15170,8 @@ function stubWorldSettings(keys) {
         const h = await host("Quench UO CR2 Host");
         const b = await decker("Quench UO CR2 Boxer", [["Browse", 6], ["Browse", 4, { options: [{ kind: "dinab", rating: 2 }] }]]);
         const dinabCopy = () => b.items.find(i => i.name === "Browse" && i.system.rating === 4);
-        await withFaces([2, 2], () => b.rollSystemOperation(h, "locateFile", { dinab: true }));
+        // Every die a 2: the program misses and the host wins (never all 1s) — leftover dice no longer random (the old flake).
+        await withFaces(Array(30).fill(2), () => b.rollSystemOperation(h, "locateFile", { dinab: true }));
         assert.equal(V.dinabLeft(dinabCopy()), 1, "the DINAB copy ran (and lost a point)");
         // #3: live on a Fuchi host, an MCT-only attack is still offered, and works when the MCT host is picked.
         const fuchi = await host("Quench UO CR2 Fuchi", "orange", 6, { manufacturer: "Fuchi" });
@@ -15821,7 +15823,7 @@ function stubWorldSettings(keys) {
       const settle = async (pred, ms = 6000) => { const t = Date.now(); while (Date.now() - t < ms) { if (pred()) return true; await wait(100); } return false; };
       const withFaces = async (faces, fn) => {
         const orig = CONFIG.Dice.randomUniform; const q = [...faces];
-        CONFIG.Dice.randomUniform = () => q.length ? (6.5 - q.shift()) / 6 : orig();
+        CONFIG.Dice.randomUniform = () => q.length ? (6.5 - q.shift()) / 6 : 5.5 / 6;   // past the list: a 1 (a miss, never explodes), never a random die
         try { return await fn(); } finally { CONFIG.Dice.randomUniform = orig; }
       };
       const clicking = async (action, fn) => {
@@ -16028,7 +16030,7 @@ function stubWorldSettings(keys) {
       const settle = async (pred, ms = 6000) => { const t = Date.now(); while (Date.now() - t < ms) { if (pred()) return true; await wait(100); } return false; };
       const withFaces = async (faces, fn) => {
         const orig = CONFIG.Dice.randomUniform; const q = [...faces];
-        CONFIG.Dice.randomUniform = () => q.length ? (6.5 - q.shift()) / 6 : orig();
+        CONFIG.Dice.randomUniform = () => q.length ? (6.5 - q.shift()) / 6 : 5.5 / 6;   // past the list: a 1 (a miss, never explodes), never a random die
         try { return await fn(); } finally { CONFIG.Dice.randomUniform = orig; }
       };
       const mk = async (data) => { const a = await Actor.create(data); made.push(a); return a; };
@@ -16466,7 +16468,7 @@ function stubWorldSettings(keys) {
       let prior = "core", P, V, Y, F, n0 = 0;
       const withFaces = async (faces, fn) => {
         const orig = CONFIG.Dice.randomUniform; const q = [...faces];
-        CONFIG.Dice.randomUniform = () => q.length ? (6.5 - q.shift()) / 6 : orig();
+        CONFIG.Dice.randomUniform = () => q.length ? (6.5 - q.shift()) / 6 : 5.5 / 6;   // past the list: a 1 (a miss, never explodes), never a random die
         try { return await fn(); } finally { CONFIG.Dice.randomUniform = orig; }
       };
       const clicking = async (action, fn, setup = null) => {
