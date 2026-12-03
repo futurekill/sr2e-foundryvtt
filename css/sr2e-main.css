@@ -4247,3 +4247,9 @@ body.sr2e-terminal-theme #chat-log::-webkit-scrollbar-thumb:hover { background: 
 }
 .sr2e.sheet.item .sr2e-citation-edit { gap: 4px; margin-top: 2px; }
 .sr2e.sheet.item .sr2e-citation-edit select { flex: 1 1 auto; min-width: 0; }
+
+/* Configure Settings: section headings for the system's settings (module/settings-sections.mjs). A section whose
+   rows the Filter box hides disappears with them. */
+.sr2e-settings-section { border: none; border-top: 1px solid var(--color-border, #7a7971); margin: 12px 0 0; padding: 4px 0 0; }
+.sr2e-settings-section > legend { font-size: var(--font-size-16, 16px); font-weight: bold; padding: 0 6px 0 0; }
+.sr2e-settings-section:not(:has(> .form-group:not([hidden]))) { display: none; }

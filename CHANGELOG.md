@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.179.1 — 2026-12-03
+
+### Changed
+- **Configure Settings groups the system's 66 settings under headings:** Display, Dice and combat, Effects and sound,
+  Characters and money, Cyberware and bioware, Magic and spirits, Healing and drugs on the calendar, Matrix, and
+  Vehicles (Rigger 2). No setting changes or moves to another menu; the Filter box hides a heading with its rows.
+
 ## 0.179.0 — 2026-12-03
 
 ### Added

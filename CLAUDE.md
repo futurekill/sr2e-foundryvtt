@@ -100,6 +100,10 @@ in-Foundry batches — see `docs/QUENCH.md` and `module/quench/sr2e-quench.mjs`.
 Register a new batch for any UI/persistence bug you fix; Vitest stays for pure
 rules math.
 
+## Settings
+A new `config: true` setting goes into a section in `module/settings-sections.mjs` (Configure Settings headings);
+unlisted ones show under "Other".
+
 ## Releases
 Tag `vX.Y.Z` after bumping `system.json` version; GitHub Actions packages
 the zip (dev files excluded in `release.yml`).

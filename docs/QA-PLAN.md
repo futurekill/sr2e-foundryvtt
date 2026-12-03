@@ -659,6 +659,10 @@ Setting **VR2.0 utility options** on (world, reload), Matrix ruleset VR2.0.
       Glitch card does not flash. **Not skinned, by design:** Foundry's own windows and dialogs (settings, journal,
       compendium browser), the canvas HUD and scene controls, the phone companion, and cards with inline colours
       (some vehicle-play and Workshop cards).
+- [ ] **Configure Settings → Shadowrun 2nd Edition** shows the settings under section headings, none loose and no
+      "Other" section (a new setting with no section lands there: add it to `module/settings-sections.mjs`). Typing in
+      the Filter box hides headings with no matching row. A player sees only the headings of their own settings.
+      Save Changes still saves.
 - [ ] Configurable **play-area background** applies.
 - [ ] First-load welcome message + GM utility macros appear: **Award Karma**,
       **Refresh Karma Pool**, **Reset Condition Monitors** — each runs and does

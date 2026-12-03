@@ -7,6 +7,7 @@
 
 // Configuration
 import { registerR2Options } from "./vehicle-mode.mjs";
+import { registerSettingSections } from "./settings-sections.mjs";
 import { awardNuyenDialog } from "./award-nuyen.mjs";
 import { registerShapeshifters, shiftForm, regenerateMinutes, resolveDeath, clearDeath, deathMagicLoss } from "./shapeshift.mjs";
 import { firstTarget, registerTargetSync } from "./targeting.mjs";
@@ -597,6 +598,7 @@ Hooks.once("init", async () => {
   registerFabHooks();
   registerCompanion();
   registerPhoneLink();
+  registerSettingSections();
   registerTargetSync();
   registerNatureSpiritSettings();
   registerNatureSpiritHooks();
