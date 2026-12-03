@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.176.1 — 2026-12-03
+
+### Fixed
+- **Players' actions that the GM's client writes now reach the GM.** The system manifest was missing `"socket": true`
+  (removed as "unused" in an early version), so Foundry dropped every player → GM message. Players saw "GM didn't
+  answer" after 30 seconds, or nothing at all: vehicle control and damage, Driving Tests, the chase, remote-control
+  decks and the other Rigger 2 operations, and Team Karma changes. GM clients were not affected, which is why tests
+  (run as the GM) never showed it. **The GM must restart the Foundry server (or relaunch the world) after updating** —
+  Foundry reads this flag only at launch.
+
 ## 0.176.0 — 2026-12-02
 
 ### Added — Rigger 2 advanced options, Part 6b continued (R2 p.88–90; docs/archive/plans/PLAN-vehicles-phase2.md)

@@ -2,7 +2,7 @@
   "id": "sr2e",
   "title": "Shadowrun 2nd Edition",
   "description": "A comprehensive game system for Shadowrun Second Edition (FASA 7901) built for Foundry Virtual Tabletop.",
-  "version": "0.176.0",
+  "version": "0.176.1",
   "url": "https://github.com/futurekill/sr2e-foundryvtt",
   "manifest": "https://github.com/futurekill/sr2e-foundryvtt/releases/latest/download/system.json",
   "bugs": "https://github.com/futurekill/sr2e-foundryvtt/issues",
@@ -129,6 +129,7 @@
   "grid": {
     "units": "m"
   },
+  "socket": true,
   "primaryTokenAttribute": "conditionMonitor.physical",
   "secondaryTokenAttribute": "conditionMonitor.stun",
   "initiative": "1d6",

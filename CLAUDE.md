@@ -180,11 +180,11 @@ with `game.sr2e.canCreateActor()` BEFORE any irreversible step (rolling, drain)
 so a permission-less player aborts cleanly instead of wasting drain.
 
 **Shelved:** a player→GM socket RELAY (`system.sr2e` request/response) once let
-unpermitted players summon, but Foundry's `system.*` relay silently drops
-messages behind some hosts (a raw `game.socket.emit`/`on` ping did not arrive
-GM-side at futurekill's table — the same reason Team Karma's cross-client sync
-fails there), so the relay was removed. Don't re-add a socket relay without
-first confirming `system.*` messages actually deliver in the target deployment.
+unpermitted players summon; it was removed because its messages never arrived GM-side.
+The real cause (found 2026-12-03, fixed in 0.176.1): `system.json` lacked `"socket": true`,
+so Foundry relayed NO `system.sr2e` message anywhere — not a host problem. Every player→GM
+`gmCall`, the chase writer and Team Karma sync depend on that flag
+(`test/manifest-socket.test.mjs` pins it); it is read only at world launch.
 See docs/archive/plans/PLAN-summon-placement-movement.md.
 
 ## Documentation
