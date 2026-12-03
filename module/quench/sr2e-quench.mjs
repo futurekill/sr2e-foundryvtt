@@ -16504,9 +16504,10 @@ function stubWorldSettings(keys) {
         const k = await traceOn(a, rtg, 0);
         await synced(a);
         assert.isTrue(traceOf(a, k).complete);
-        assert.ok(await settle(() => game.messages.contents.slice(n0).some(m => /Dump the decker/.test(m.content)), 3000), "the located card offers the dump");
+        assert.ok(await settle(() => game.messages.contents.slice(n0).some(m => /Dump the decker/.test(m.content)), 10000), "the located card offers the dump");
         await Y.request(a, "gridDump", { icKey: k });
-        assert.ok(await settle(() => Y.foldOf(a).live?.exit?.trigger === "dump", 4000), "dumped");
+        // 10 s like the other dump tests: a hidden pane throttles timers to ≥1 s, and 4 s failed in full runs.
+        assert.ok(await settle(() => Y.foldOf(a).live?.exit?.trigger === "dump", 10000), "dumped");
         assert.equal(Y.foldOf(a).live?.exit?.place, rtg.uuid, "from where he was");
       });
 
