@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.178.2 — 2026-12-03
+
+### Changed
+- **Cyberware compendium: the four cyberlimb options sit in their own Limb Options folder** under Cyberlimbs, next to
+  Arms and Legs (Headware and Bodyware were already split).
+
 ## 0.178.1 — 2026-12-03
 
 ### Added

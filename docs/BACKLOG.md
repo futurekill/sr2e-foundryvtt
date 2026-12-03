@@ -118,7 +118,7 @@ recipe and the `codex exec -i` stdin gotcha.
 
 ## UI / polish
 
-- **Bodyware / Cyberlimb cyberware sub-folders** — Headware is split
+- ~~Bodyware / Cyberlimb cyberware sub-folders~~ — **done** (Bodyware and Arms/Legs in 0.21.3; Limb Options 0.178.2). Headware is split
   (Communications/Eyes/Ears/Internals); Bodyware (13) and Cyberlimbs (5) are
   flat. Split only for visual symmetry.
 - **Deeper per-theme skinning** beyond the palette (fonts, sidebar, chat cards),

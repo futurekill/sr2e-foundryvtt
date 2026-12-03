@@ -1,0 +1,13 @@
+{
+  "_id": "c72715c9499281fb",
+  "name": "Limb Options",
+  "type": "Item",
+  "folder": "4a3dcb1f5040f98b",
+  "sorting": "a",
+  "color": "#3a463a",
+  "description": "",
+  "sort": 200,
+  "flags": {},
+  "_key": "!folders!c72715c9499281fb",
+  "img": "systems/sr2e/assets/item_icons/cyberware/built-in-device-cyberlimb.webp"
+}
