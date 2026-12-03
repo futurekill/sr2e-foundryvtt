@@ -652,6 +652,13 @@ Setting **VR2.0 utility options** on (world, reload), Matrix ruleset VR2.0.
       (Default = unchanged); the choice is per-player and persists on reload. A
       client that previously had the old "Terminal Theme" toggle on comes up on
       the Terminal option.
+- [ ] **Theme style** (client setting, 0.179.0): *Colours only* (default) looks exactly as before. *Full skin* with
+      each of Default / Street Samurai / Decker / Mage / Rigger changes the fonts, the right sidebar, the chat log, the
+      chat popout, the SR2E roll/item/power cards (failure, hit and exploded-hit dice; Karma buttons) and the sheet
+      type (the character name stays large). Terminal looks the same in both styles. Reduced motion on: the Critical
+      Glitch card does not flash. **Not skinned, by design:** Foundry's own windows and dialogs (settings, journal,
+      compendium browser), the canvas HUD and scene controls, the phone companion, and cards with inline colours
+      (some vehicle-play and Workshop cards).
 - [ ] Configurable **play-area background** applies.
 - [ ] First-load welcome message + GM utility macros appear: **Award Karma**,
       **Refresh Karma Pool**, **Reset Condition Monitors** — each runs and does

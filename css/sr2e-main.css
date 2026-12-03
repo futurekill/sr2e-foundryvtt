@@ -2956,6 +2956,7 @@
   font-weight: bold;
   animation: glitch-flash 0.5s infinite;
 }
+@media (prefers-reduced-motion: reduce) { .sr2e-critical-glitch { animation: none; } }
 
 .sr2e-failure {
   color: var(--sr2e-failure);

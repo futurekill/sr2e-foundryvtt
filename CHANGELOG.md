@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.179.0 — 2026-12-03
+
+### Added
+- **Full theme skins (new client setting "Theme style").** *Colours only* keeps today's look and stays the default.
+  *Full skin* gives Default (Neon Noir), Street Samurai, Decker, Mage and Rigger their own fonts and restyles the right
+  sidebar, the chat log (and the chat popout), the SR2E chat cards — dice, results, Karma buttons — and the sheets'
+  type, as in the approved samples. Each player picks for themself. Terminal is not changed. Foundry's own windows and
+  dialogs, the phone companion, and cards with their own inline colours keep their look. The fonts (OFL, unmodified)
+  ship in `assets/fonts/` with their licences (`assets/fonts/FONTS.md`); Street Samurai uses Foundry's own Modesto
+  Condensed, which may not be redistributed.
+- A contrast test checks every skin colour pair, every die state included, against WCAG AA (4.5:1).
+
+### Fixed
+- **The Critical Glitch card no longer flashes for players who ask for reduced motion** (OS setting).
+- **Picking Default after the old "Terminal Theme" toggle no longer switches back to Terminal on reload:** the legacy
+  toggle is now cleared after it is migrated.
+
 ## 0.178.2 — 2026-12-03
 
 ### Changed

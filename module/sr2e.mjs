@@ -120,6 +120,7 @@ import { registerFuel } from "./vehicle-fuel.mjs";
 import { registerSubsystems } from "./vehicle-subsystems.mjs";
 import { registerRcNet } from "./rc-net.mjs";
 import { registerOptempo } from "./vehicle-optempo.mjs";
+import { themeClasses, THEME_CLASSES } from "./theme-classes.mjs";
 
 /**
  * Delete every world document a Quench run leaves behind. Quench doesn't clean
@@ -1395,18 +1396,24 @@ function _registerSystemSettings() {
     onChange: value => applyTheme(value)
   });
 
+  // Full skins (docs/archive/plans/PLAN-theme-skins.md): fonts, the sidebar and chat cards per theme. Colours only = today's look.
+  game.settings.register("sr2e", "themeStyle", {
+    name: "Theme Style",
+    hint: "Colours only keeps the classic look. Full skin also changes the fonts, the sidebar and the chat cards for the chosen theme. Terminal is always a full skin.",
+    scope: "client",
+    config: true,
+    type: String,
+    choices: { colours: "Colours only (classic look)", skin: "Full skin (fonts, sidebar, chat cards)" },
+    default: "colours",
+    onChange: () => applyTheme(game.settings.get("sr2e", "theme"))
+  });
+
   // Migrate the old boolean terminal-theme toggle: a client that had it on keeps
   // the green skin under the new dropdown. Registered hidden so the read works.
   game.settings.register("sr2e", "terminalTheme", {
     scope: "client", config: false, type: Boolean, default: false
   });
 }
-
-/** Theme body classes this system may apply (cleared before each switch). */
-const SR2E_THEME_CLASSES = [
-  "sr2e-theme-terminal", "sr2e-theme-chrome", "sr2e-theme-matrix",
-  "sr2e-theme-arcane", "sr2e-theme-rigger", "sr2e-terminal-theme"
-];
 
 /**
  * Apply an interface theme by swapping a body class. Each theme (except the
@@ -1416,10 +1423,8 @@ const SR2E_THEME_CLASSES = [
  */
 function applyTheme(name) {
   const body = document.body;
-  body.classList.remove(...SR2E_THEME_CLASSES);
-  if (!name || name === "default") return;
-  body.classList.add(`sr2e-theme-${name}`);
-  if (name === "terminal") body.classList.add("sr2e-terminal-theme");
+  body.classList.remove(...THEME_CLASSES);
+  body.classList.add(...themeClasses(name, game.settings.get("sr2e", "themeStyle")));
 }
 
 /* -------------------------------------------- */
@@ -3199,7 +3204,8 @@ Hooks.on("ready", () => {
   let theme = game.settings.get("sr2e", "theme");
   if (theme === "default" && game.settings.get("sr2e", "terminalTheme")) {
     theme = "terminal";
-    game.settings.set("sr2e", "theme", "terminal").catch(() => {});
+    // Clear the old flag too, or a later switch back to Default would be migrated to Terminal again.
+    game.settings.set("sr2e", "theme", "terminal").then(() => game.settings.set("sr2e", "terminalTheme", false)).catch(() => {});
   }
   applyTheme(theme);
 });

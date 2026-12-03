@@ -265,3 +265,6 @@ Shadowrun is a registered trademark of The Topps Company, Inc. This is a fan-mad
 ## License
 
 This FoundryVTT system code is released under the [MIT License](LICENSE).
+
+The fonts in `assets/fonts/` (Bruno Ace SC, Amiri, Signika, Signika Negative, Noto Sans Mono, Source Sans 3) are
+under the SIL Open Font License 1.1; each folder holds its licence, and `assets/fonts/FONTS.md` lists the sources.

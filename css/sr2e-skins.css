@@ -1,0 +1,299 @@
+/* ══════════════════════════════════════════════════════════════════════════
+   FULL THEME SKINS  (docs/archive/plans/PLAN-theme-skins.md; samples approved 2026-12-03)
+
+   Setting "Theme Style" = Full skin adds body.sr2e-skin (module/theme-classes.mjs). Every rule here is under
+   body.sr2e-skin:not(.sr2e-companion), so with the setting on "Colours only" this file matches nothing and the
+   classic look is unchanged. The phone companion keeps its own look. Terminal never gets sr2e-skin.
+
+   Foundry v13 imports system stylesheets into its `system` cascade layer, which comes after its own layers, so these
+   rules beat Foundry's without !important (only the `modules` and `exceptions` layers rank higher).
+   Fonts: assets/fonts (FONTS.md). Modesto Condensed is Foundry's own copy (not OFL, not shipped).
+   No new motion anywhere.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+@font-face { font-family: "SR2E Bruno Ace SC"; src: url("../assets/fonts/bruno-ace/bruno-ace-sc.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "SR2E Amiri"; src: url("../assets/fonts/amiri/amiri-regular.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "SR2E Amiri"; src: url("../assets/fonts/amiri/amiri-bold.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+@font-face { font-family: "SR2E Signika"; src: url("../assets/fonts/signika/signika-regular.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "SR2E Signika"; src: url("../assets/fonts/signika/signika-semibold.woff2") format("woff2"); font-weight: 600 700; font-display: swap; }
+@font-face { font-family: "SR2E Signika Negative"; src: url("../assets/fonts/signika-negative/signika-negative-semibold.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
+@font-face { font-family: "SR2E Noto Sans Mono"; src: url("../assets/fonts/noto-sans-mono/noto-sans-mono-latin-400-normal.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "SR2E Noto Sans Mono"; src: url("../assets/fonts/noto-sans-mono/noto-sans-mono-latin-500-normal.woff2") format("woff2"); font-weight: 500 700; font-display: swap; }
+@font-face { font-family: "SR2E Source Sans 3"; src: url("../assets/fonts/source-sans-3/source-sans-3-latin-400-normal.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "SR2E Source Sans 3"; src: url("../assets/fonts/source-sans-3/source-sans-3-latin-600-normal.woff2") format("woff2"); font-weight: 600 700; font-display: swap; }
+
+/* ── Skin variables: Default (Neon Noir) — the other themes below override them ───────────────────────────── */
+body.sr2e-skin:not(.sr2e-companion) {
+  /* type */
+  --sk-head: "SR2E Bruno Ace SC", "Bruno Ace SC", sans-serif;   /* titles: names, card titles */
+  --sk-label: "SR2E Source Sans 3", sans-serif;                  /* labels, tabs, legends, buttons */
+  --sk-body: "SR2E Source Sans 3", sans-serif;                   /* reading text */
+  --sk-num: "SR2E Noto Sans Mono", monospace;                    /* numbers, dice, inputs */
+  --sk-h-weight: 400; --sk-h-case: none; --sk-h-track: 0.03em;
+  /* surfaces */
+  --sk-bg: #0a0618; --sk-nav: #060412; --sk-panel: #100820; --sk-line: #2a1a40;
+  --sk-text: #e0d4f0; --sk-muted: #a597cb; --sk-accent: #ff3fa4; --sk-value: #00e5ff;
+  --sk-nav-on: #ff3fa4; --sk-nav-on-bg: #2a0c2a;
+  --sk-msg-bg: #100820; --sk-msg-line: #3a2458; --sk-who: #00e5ff; --sk-whisper-bg: #170c26;
+  --sk-card-head: #ff3fa4; --sk-result: #00e5ff;
+  --sk-radius: 2px;
+  /* dice */
+  --sk-die-bg: #0a0618; --sk-die-line: #3a2458; --sk-die-ink: #a597cb;
+  --sk-hit-bg: #00e5ff; --sk-hit-line: #00e5ff; --sk-hit-ink: #060412;
+  --sk-boom-bg: #d4ff00; --sk-boom-line: #d4ff00; --sk-boom-ink: #060412;
+  /* buttons */
+  --sk-btn-bg: transparent; --sk-btn-line: #6a2a6a; --sk-btn-ink: #ff8cc8; --sk-btn-hover: #2a0c2a;
+  /* sheet surfaces the classic CSS hard-codes in Neon Noir (the purple leaks, PLAN step 5) */
+  --sk-header-grad: linear-gradient(160deg, #1a0830 0%, #0d0618 60%, #12062a 100%);
+  --sk-grid-a: rgba(233, 30, 140, 0.05); --sk-grid-b: rgba(0, 229, 255, 0.04);
+  --sk-rule: rgba(0, 229, 255, 0.06); --sk-tint: rgba(0, 229, 255, 0.1);
+  --sk-glow: rgba(0, 229, 255, 0.4); --sk-name-glow: rgba(233, 30, 140, 0.3);
+}
+
+/* ── Street Samurai — chrome & blood ───────────────────────────────────────────────────────────────────────── */
+body.sr2e-skin.sr2e-theme-chrome:not(.sr2e-companion) {
+  --sk-head: "Modesto Condensed", "SR2E Signika Negative", sans-serif;
+  --sk-label: "SR2E Signika Negative", sans-serif;
+  --sk-body: "SR2E Source Sans 3", sans-serif;
+  --sk-num: "SR2E Source Sans 3", sans-serif;
+  --sk-h-weight: 700; --sk-h-case: uppercase; --sk-h-track: 0.04em;
+  --sk-bg: #0c0e12; --sk-nav: #14171d; --sk-panel: #12151c; --sk-line: #2a323c;
+  --sk-text: #dbe1e8; --sk-muted: #99a1ab; --sk-accent: #ff4050; --sk-value: #e6ebf0;
+  --sk-nav-on: #ffffff; --sk-nav-on-bg: #9e1420;
+  --sk-msg-bg: #12151c; --sk-msg-line: #2e3640; --sk-who: #c2cad4; --sk-whisper-bg: #1a1016;
+  --sk-card-head: #14171c; --sk-result: #e6ebf0;
+  --sk-card-head-bg: linear-gradient(180deg, #e8ecf0 0%, #aeb6bf 55%, #8c959f 100%); /* steel title plate */
+  --sk-radius: 0;
+  --sk-die-bg: linear-gradient(#2a3038, #171b21); --sk-die-line: #3e4752; --sk-die-ink: #99a1ab;
+  --sk-hit-bg: linear-gradient(#e2e7ec, #9aa3ad); --sk-hit-line: #c2cad4; --sk-hit-ink: #0c0e12;
+  --sk-boom-bg: #b3121f; --sk-boom-line: #ff4050; --sk-boom-ink: #ffffff;
+  --sk-btn-bg: #171b21; --sk-btn-line: #3e4752; --sk-btn-ink: #dbe1e8; --sk-btn-hover: #3a0c12;
+  --sk-header-grad: linear-gradient(160deg, #1c222c 0%, #0c0e12 70%);
+  --sk-grid-a: rgba(209, 26, 42, 0.04); --sk-grid-b: rgba(194, 202, 212, 0.035);
+  --sk-rule: rgba(194, 202, 212, 0.08); --sk-tint: rgba(194, 202, 212, 0.1);
+  --sk-glow: rgba(194, 202, 212, 0.3); --sk-name-glow: rgba(209, 26, 42, 0.35);
+}
+
+/* ── Decker — Matrix teal ──────────────────────────────────────────────────────────────────────────────────── */
+body.sr2e-skin.sr2e-theme-matrix:not(.sr2e-companion) {
+  --sk-head: "SR2E Noto Sans Mono", monospace; --sk-label: "SR2E Noto Sans Mono", monospace;
+  --sk-body: "SR2E Noto Sans Mono", monospace; --sk-num: "SR2E Noto Sans Mono", monospace;
+  --sk-h-weight: 500; --sk-h-case: uppercase; --sk-h-track: 0;
+  --sk-bg: #00080c; --sk-nav: #000c12; --sk-panel: #001820; --sk-line: #003844;
+  --sk-text: #bff0ff; --sk-muted: #6fb2c4; --sk-accent: #00ffcc; --sk-value: #00ffcc;
+  --sk-nav-on: #00ffcc; --sk-nav-on-bg: #00262a;
+  --sk-msg-bg: rgba(0, 24, 32, 0.92); --sk-msg-line: #00505a; --sk-who: #00d0ff; --sk-whisper-bg: rgba(0, 30, 40, 0.95);
+  --sk-card-head: #00ffcc; --sk-result: #00ffcc;
+  --sk-radius: 0;
+  --sk-die-bg: transparent; --sk-die-line: #00505a; --sk-die-ink: #6fb2c4;
+  --sk-hit-bg: #00ffcc; --sk-hit-line: #00ffcc; --sk-hit-ink: #00141a;
+  --sk-boom-bg: #00141a; --sk-boom-line: #00ffcc; --sk-boom-ink: #00ffcc;
+  --sk-btn-bg: transparent; --sk-btn-line: #00505a; --sk-btn-ink: #00d0ff; --sk-btn-hover: #00262a;
+  --sk-header-grad: linear-gradient(160deg, #002a36 0%, #00080c 70%);
+  --sk-grid-a: rgba(0, 255, 204, 0.05); --sk-grid-b: rgba(0, 208, 255, 0.04);
+  --sk-rule: rgba(0, 255, 204, 0.08); --sk-tint: rgba(0, 255, 204, 0.1);
+  --sk-glow: rgba(0, 255, 204, 0.4); --sk-name-glow: rgba(0, 255, 204, 0.3);
+}
+
+/* ── Mage — arcane violet and gold ─────────────────────────────────────────────────────────────────────────── */
+body.sr2e-skin.sr2e-theme-arcane:not(.sr2e-companion) {
+  --sk-head: "SR2E Amiri", serif; --sk-label: "SR2E Signika", sans-serif;
+  --sk-body: "SR2E Signika", sans-serif; --sk-num: "SR2E Signika", sans-serif;
+  --sk-h-weight: 700; --sk-h-case: none; --sk-h-track: 0.01em;
+  --sk-bg: #0d0817; --sk-nav: #0a0612; --sk-panel: #160a26; --sk-line: #38205a;
+  --sk-text: #e8dcff; --sk-muted: #ad99d6; --sk-accent: #ffcc44; --sk-value: #ffcc44;
+  --sk-nav-on: #ffcc44; --sk-nav-on-bg: #2a1a3e;
+  --sk-msg-bg: #160a26; --sk-msg-line: #4a2c70; --sk-who: #c890ff; --sk-whisper-bg: #1d0f30;
+  --sk-card-head: #ffcc44; --sk-result: #ffcc44;
+  --sk-radius: 6px;
+  --sk-die-bg: #0c0718; --sk-die-line: #4a2c70; --sk-die-ink: #ad99d6;
+  --sk-hit-bg: #2a1a0a; --sk-hit-line: #ffcc44; --sk-hit-ink: #ffdd77;
+  --sk-boom-bg: #ffcc44; --sk-boom-line: #ffcc44; --sk-boom-ink: #1a0e2a;
+  --sk-btn-bg: transparent; --sk-btn-line: #6a4a9a; --sk-btn-ink: #dcc8ff; --sk-btn-hover: #2a1a3e;
+  --sk-header-grad: linear-gradient(160deg, #22103a 0%, #0a0612 70%);
+  --sk-grid-a: rgba(155, 77, 255, 0.05); --sk-grid-b: rgba(255, 204, 68, 0.03);
+  --sk-rule: rgba(255, 204, 68, 0.08); --sk-tint: rgba(255, 204, 68, 0.1);
+  --sk-glow: rgba(255, 204, 68, 0.35); --sk-name-glow: rgba(155, 77, 255, 0.35);
+}
+
+/* ── Rigger — industrial amber ─────────────────────────────────────────────────────────────────────────────── */
+body.sr2e-skin.sr2e-theme-rigger:not(.sr2e-companion) {
+  --sk-head: "SR2E Signika Negative", sans-serif; --sk-label: "SR2E Signika Negative", sans-serif;
+  --sk-body: "SR2E Source Sans 3", sans-serif; --sk-num: "SR2E Noto Sans Mono", monospace;
+  --sk-h-weight: 600; --sk-h-case: uppercase; --sk-h-track: 0.12em;
+  --sk-bg: #100c06; --sk-nav: #16110a; --sk-panel: #1a1408; --sk-line: #3a2c10;
+  --sk-text: #efe4d0; --sk-muted: #b8a882; --sk-accent: #ffb84d; --sk-value: #ffd24d;
+  --sk-nav-on: #16110a; --sk-nav-on-bg: #ffb84d;
+  --sk-msg-bg: #1a1408; --sk-msg-line: #4a3814; --sk-who: #ffb84d; --sk-whisper-bg: #21190a;
+  --sk-card-head: #ffb84d; --sk-result: #ffd24d;
+  --sk-radius: 3px;
+  --sk-die-bg: #100c06; --sk-die-line: #4a3814; --sk-die-ink: #b8a882;
+  --sk-hit-bg: #2a1e06; --sk-hit-line: #ffb84d; --sk-hit-ink: #ffd24d;
+  --sk-boom-bg: #ff8c1a; --sk-boom-line: #ff8c1a; --sk-boom-ink: #140c02;
+  --sk-btn-bg: #16110a; --sk-btn-line: #5a4416; --sk-btn-ink: #ffcf85; --sk-btn-hover: #2a1e08;
+  --sk-header-grad: linear-gradient(160deg, #241a0a 0%, #0c0a06 70%);
+  --sk-grid-a: rgba(255, 140, 26, 0.04); --sk-grid-b: rgba(255, 184, 77, 0.03);
+  --sk-rule: rgba(255, 184, 77, 0.08); --sk-tint: rgba(255, 184, 77, 0.1);
+  --sk-glow: rgba(255, 184, 77, 0.35); --sk-name-glow: rgba(255, 140, 26, 0.3);
+}
+
+/* ══ The shared skin layer ═════════════════════════════════════════════════════════════════════════════════ */
+body.sr2e-skin:not(.sr2e-companion) {
+  :is(#sidebar, .sidebar-popout.chat-sidebar, .application.sr2e) ::selection { background: var(--sk-accent); color: var(--sk-nav); }
+
+  /* ── Sidebar shell and tab strip ── */
+  #sidebar-tabs { background: var(--sk-nav); border-bottom: 1px solid var(--sk-line); }
+  #sidebar-tabs button.ui-control { color: var(--sk-muted); border-radius: var(--sk-radius); }
+  #sidebar-tabs button.ui-control:hover { color: var(--sk-text); }
+  #sidebar-tabs button.ui-control[aria-pressed="true"] { color: var(--sk-nav-on); background: var(--sk-nav-on-bg); }
+  #sidebar-content .sidebar-tab, .sidebar-popout.chat-sidebar { background: var(--sk-bg); color: var(--sk-text); font-family: var(--sk-body); }
+
+  /* ── Chat messages: sidebar log, floating notifications and the chat popout alike ── */
+  .chat-message {
+    --chat-message-background: var(--sk-msg-bg);
+    --chat-message-border-color: var(--sk-msg-line);
+    --color-whisper-background: var(--sk-whisper-bg);
+    --color-whisper-border: var(--sk-msg-line);
+    --color-blind-background: var(--sk-whisper-bg);
+    --color-blind-border: var(--sk-accent);
+    --color-emote-background: var(--sk-panel);
+    --color-emote-border: var(--sk-msg-line);
+    color: var(--sk-text);
+    font-family: var(--sk-body);
+    border-width: 1px;
+    border-radius: var(--sk-radius);
+  }
+  .chat-message .message-header { color: var(--sk-muted); }
+  .chat-message .message-sender { color: var(--sk-who); font-family: var(--sk-label); font-weight: 600; }
+  .chat-message .message-metadata, .chat-message .whisper-to, .chat-message .flavor-text { color: var(--sk-muted); }
+  .chat-message .message-metadata a { color: var(--sk-muted); }
+  .chat-message .message-content a:not(.button, .content-link, .inline-roll) { color: var(--sk-accent); }
+
+  /* ── Chat input ── */
+  #chat-message, .chat-form textarea {
+    background: var(--sk-msg-bg); color: var(--sk-text); border: 1px solid var(--sk-msg-line);
+    border-radius: var(--sk-radius); font-family: var(--sk-body); caret-color: var(--sk-accent);
+  }
+  #chat-message::placeholder, .chat-form textarea::placeholder { color: var(--sk-muted); opacity: 1; }
+  #chat-controls button.ui-control { color: var(--sk-muted); }
+  #chat-controls button.ui-control[aria-pressed="true"] { color: var(--sk-nav-on); background: var(--sk-nav-on-bg); }
+
+  /* ── SR2E chat cards ── */
+  .sr2e-roll-message { background: transparent; border: none; padding: 0; font-family: var(--sk-body); }
+  .sr2e-roll-message::before { display: none; }
+  .sr2e-roll-header, .sr2e-item-card h3, .sr2e-power-card h3 {
+    font-family: var(--sk-head); font-weight: var(--sk-h-weight); text-transform: var(--sk-h-case);
+    letter-spacing: var(--sk-h-track); color: var(--sk-card-head); font-size: 15px; border: none; margin: 0 0 6px;
+  }
+  /* Item and power cards put their title inline, in a leading <strong>: give it the skin's label face, not a plate. */
+  .sr2e-item-card > strong:first-child, .sr2e-power-card > strong:first-child { font-family: var(--sk-label); color: var(--sk-text); }
+  .sr2e-roll-info { font-family: var(--sk-num); text-transform: none; letter-spacing: 0; font-size: 12px; color: var(--sk-muted); }
+  .sr2e-roll-result { font-family: var(--sk-head); font-weight: var(--sk-h-weight); text-transform: var(--sk-h-case);
+    letter-spacing: var(--sk-h-track); color: var(--sk-result); font-size: 14px; border-top: 1px solid var(--sk-msg-line); padding-top: 5px; }
+  .sr2e-die {
+    font-family: var(--sk-num); font-weight: 500; border-radius: var(--sk-radius);
+    background: var(--sk-die-bg); border: 1px solid var(--sk-die-line); color: var(--sk-die-ink); box-shadow: none;
+  }
+  .sr2e-die.success { background: var(--sk-hit-bg); border-color: var(--sk-hit-line); color: var(--sk-hit-ink); box-shadow: none; }
+  .sr2e-die.success.exploded { background: var(--sk-boom-bg); border-color: var(--sk-boom-line); color: var(--sk-boom-ink); box-shadow: none; }
+  .sr2e-die.rerolled { outline-color: var(--sk-accent); }
+  .sr2e-karma-btn {
+    font-family: var(--sk-label); font-weight: 600; font-size: 12px; padding: 4px 9px;
+    background: var(--sk-btn-bg); border: 1px solid var(--sk-btn-line); border-radius: var(--sk-radius); color: var(--sk-btn-ink);
+  }
+  .sr2e-karma-btn:hover { background: var(--sk-btn-hover); box-shadow: none; }
+  .sr2e-karma-btn:focus-visible, .sr2e-tabs .tab:focus-visible { outline: 2px solid var(--sk-accent); outline-offset: 2px; }
+  .sr2e-karma-note { color: var(--sk-muted); }
+  .sr2e-damage-result { background: var(--sk-tint); }
+
+  /* ── SR2E sheets: type through the sheet's own variables, then the Neon Noir literals the classic CSS hard-codes ── */
+  .application.sheet.sr2e {
+    --sr2e-font: var(--sk-body);
+    --sr2e-font-header: var(--sk-label);
+    font-family: var(--sk-body);
+  }
+  .application.sheet.sr2e .window-content {
+    background-image:
+      repeating-linear-gradient(0deg, rgba(0,0,0,0.12) 0px, rgba(0,0,0,0.12) 1px, transparent 1px, transparent 4px),
+      repeating-linear-gradient(90deg, var(--sk-grid-a) 0px, var(--sk-grid-a) 1px, transparent 1px, transparent 50px),
+      repeating-linear-gradient(0deg, var(--sk-grid-b) 0px, var(--sk-grid-b) 1px, transparent 1px, transparent 50px);
+  }
+  .sr2e-sheet-header, .sr2e-npc-sheet .npc-header, .sr2e-vehicle-sheet .vehicle-header, .sr2e-spirit-sheet .spirit-header, .sr2e.sheet.item .item-header { background: var(--sk-header-grad); }
+  .sr2e-vehicle-sheet .vehicle-header { border-bottom-color: var(--sk-accent); }
+  .sr2e-vehicle-sheet .vehicle-header .profile-img { border-color: var(--sk-line); }
+  .sr2e-sheet-header .char-name-input, .sr2e.sheet.item .item-header input[name="name"], .sr2e-npc-sheet .npc-header input[name="name"] {
+    font-family: var(--sk-head); font-weight: var(--sk-h-weight); text-transform: var(--sk-h-case); letter-spacing: var(--sk-h-track);
+    text-shadow: 0 0 8px var(--sk-name-glow);
+  }
+  /* The classic sheet's generic input rule shrinks the name to 11 px; a skin's title face needs its size back. */
+  .application.sheet.sr2e .sr2e-sheet-header .char-name-input { font-size: 20px; line-height: 1.2; }
+  .sr2e-sheet-header .hstat-value { font-family: var(--sk-num); text-shadow: 0 0 6px var(--sk-glow); }
+  .sr2e-tabs { background: var(--sk-nav); }
+  .sr2e-tabs .tab { font-family: var(--sk-label); }
+  .sr2e-tabs .tab.active { background: var(--sk-tint); color: var(--sk-accent); border-bottom-color: var(--sk-accent); }
+  .attribute-row, .skill-row { border-bottom-color: var(--sk-rule); }
+  .item-row { border-bottom-color: var(--sk-rule); }
+  .attr-total { background: var(--sk-tint); font-family: var(--sk-num); }
+  .price-base { color: var(--sr2e-text-muted); }
+  .application.sheet.sr2e input[type="number"], .pool-row input, .attr-total, .hstat-value { font-variant-numeric: tabular-nums; }
+  .application.sheet.sr2e legend { font-family: var(--sk-label); }
+}
+
+/* ══ Theme signatures (the approved samples) ═══════════════════════════════════════════════════════════════ */
+/* Neon Noir: a magenta-to-cyan line opens every SR2E card */
+body.sr2e-skin:not([class*="sr2e-theme-"], .sr2e-companion) .chat-message:has(.sr2e-roll-message, .sr2e-item-card, .sr2e-power-card) {
+  border-top: 2px solid transparent;
+  border-image: linear-gradient(90deg, #ff3fa4, #00e5ff) 1 0 0 0;
+}
+
+/* Street Samurai: the card title on a polished steel plate, one corner cut like a blade */
+body.sr2e-skin.sr2e-theme-chrome:not(.sr2e-companion) {
+  .chat-message:has(.sr2e-roll-message, .sr2e-item-card, .sr2e-power-card) {
+    clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 0 100%);
+  }
+  .sr2e-roll-header, .sr2e-item-card h3, .sr2e-power-card h3 {
+    margin: 0 -8px 6px; padding: 4px 8px 2px; font-size: 18px;
+    background: var(--sk-card-head-bg);
+  }
+  .sr2e-roll-result { font-size: 16px; }
+}
+
+/* Decker: a fixed faint grid behind the chat, target-bracket corners on cards, a prompt mark on titles */
+body.sr2e-skin.sr2e-theme-matrix:not(.sr2e-companion) {
+  #sidebar-content .sidebar-tab, .sidebar-popout.chat-sidebar {
+    background-color: var(--sk-bg);
+    background-image: linear-gradient(rgba(0,255,204,.05) 1px, transparent 1px), linear-gradient(90deg, rgba(0,255,204,.05) 1px, transparent 1px);
+    background-size: 24px 24px;
+  }
+  .chat-message:has(.sr2e-roll-message, .sr2e-item-card, .sr2e-power-card) {
+    border-color: transparent;
+    background:
+      linear-gradient(#00ffcc, #00ffcc) top left / 12px 1px no-repeat, linear-gradient(#00ffcc, #00ffcc) top left / 1px 12px no-repeat,
+      linear-gradient(#00ffcc, #00ffcc) bottom right / 12px 1px no-repeat, linear-gradient(#00ffcc, #00ffcc) bottom right / 1px 12px no-repeat,
+      var(--sk-msg-bg);
+  }
+  .sr2e-roll-header::before, .sr2e-item-card h3::before, .sr2e-power-card h3::before { content: "> "; color: var(--sk-muted); }
+  .sr2e-die.success.exploded { outline: 1px solid #00ffcc; outline-offset: 1px; }
+}
+
+/* Mage: a double rule, a centred gold title between fading rules, round dice like casting tokens */
+body.sr2e-skin.sr2e-theme-arcane:not(.sr2e-companion) {
+  .chat-message:has(.sr2e-roll-message, .sr2e-item-card, .sr2e-power-card) { border: 3px double #6a4a9a; }
+  .sr2e-roll-header, .sr2e-item-card h3, .sr2e-power-card h3 { display: flex; align-items: center; gap: 8px; justify-content: center; font-size: 18px; }
+  .sr2e-roll-header::before, .sr2e-item-card h3::before, .sr2e-power-card h3::before,
+  .sr2e-roll-header::after, .sr2e-item-card h3::after, .sr2e-power-card h3::after { content: ""; flex: 1; height: 1px; }
+  .sr2e-roll-header::before, .sr2e-item-card h3::before, .sr2e-power-card h3::before { background: linear-gradient(90deg, transparent, #8a6a18); }
+  .sr2e-roll-header::after, .sr2e-item-card h3::after, .sr2e-power-card h3::after { background: linear-gradient(90deg, #8a6a18, transparent); }
+  .sr2e-die { border-radius: 50%; }
+  .sr2e-karma-btn { border-radius: 999px; }
+  .sr2e-sheet-header .char-name-input { font-size: 1.15em; }
+}
+
+/* Rigger: a hazard stripe across the top of every card, an LED bar under each hit */
+body.sr2e-skin.sr2e-theme-rigger:not(.sr2e-companion) {
+  .chat-message:has(.sr2e-roll-message, .sr2e-item-card, .sr2e-power-card) {
+    border-top: 6px solid transparent;
+    border-image: repeating-linear-gradient(-45deg, #ff8c1a 0 8px, #16110a 8px 16px) 6 0 0 0;
+  }
+  .sr2e-die.success:not(.exploded) { box-shadow: inset 0 -3px 0 #ffb84d; }
+}
