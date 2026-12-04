@@ -315,6 +315,7 @@ export function modProblems(m = {}, build = {}, ctx = {}) {
     else if (tag === "not" && list.includes(ctx.category)) out.push(`not on a ${ctx.category}`);
     else if (tag === "engine" && !list.includes(ctx.engine)) out.push(`it needs a ${list.join("/")} engine`);
     else if (tag === "notDrone" && ctx.drone) out.push("not on a drone");
+    else if (tag === "droneOnly" && !ctx.drone) out.push("drones only");
     else if (tag === "minBody" && num0(ctx.body) < Number(arg)) out.push(`it needs Body ${arg} or more`);
     else if (tag === "needsEngineCustom" && !num0(ctx.engineCustomLevels)) out.push("it needs engine customization");
     else if (tag === "needsSensors" && !(num0(ctx.sensor) >= 1 || keys.has("sensors"))) out.push("it needs a sensor system (Sensor 1 or more)");

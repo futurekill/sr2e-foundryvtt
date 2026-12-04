@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- **Drone autosofts** (Rigger 2 p.99–100; needs Rigger 2 module 0.14.0). TAPS Sharpshooter adds its Rating to a
+  drone's own Gunnery dice: weapon fire, Indirect Fire and area-effect attacks (not when its rigger fires it as the
+  primary). IPA ClearSight adds its Rating to Perception Tests made with the drone, and a rigger jacked in may add it
+  to their Intelligence (capped at that Intelligence), never on a combat-related test. A damaged autosoft loses
+  Rating like any device; a removed or unfinished one gives nothing. New **Perception Test** button in the Sensors
+  window, for a drone or for the rigger jacked into the vehicle (the vehicle's damage modifier applies).
+- A new design restriction, `droneOnly`.
+
+### Fixed
+- **A drone on its own couldn't Relocate in a chase** (R2 p.67): the panel now offers it, and it rolls its Pilot as
+  itself, not its operator's Intelligence.
+- **A drone on its own couldn't make an Indirect Fire Test**; it now rolls it itself (Pilot + TAPS). A selected drone's
+  area-effect attack goes to its rigger when it's the primary, else to the drone (Pilot, no Combat Pool); a captain's
+  operator may roll it without owning the drone.
+- A Workshop-designed flying drone (rotor or vectored thrust) now counts as a drone in the Customize window.
+
 ## 0.180.1 — 2026-12-03
 
 ### Fixed

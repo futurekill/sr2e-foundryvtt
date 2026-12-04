@@ -18,6 +18,7 @@ import { eventsOf } from "../claims.mjs";
 import { vehicleCapacity } from "../rules/vehicle-design.mjs";
 import { vehicleEffective } from "../rules/vehicle-workshop-rules.mjs";
 import { mountUse } from "../rules/vehicle-mounts-r2.mjs";
+import { isDroneSystem, autosoftRatings } from "../rules/drone-rules.mjs";
 import { npcDerived, npcThreat } from "../rules/npc-rules.mjs";
 import { claimId } from "../rules/claim-rules.mjs";
 import { programmingState } from "../programming.mjs";
@@ -2345,6 +2346,10 @@ export class VehicleData extends SR2EDataModel {
         const tnMod = lvl && !bonus ? (NO_BONUS_TN[lvl] ?? 0) : 0;
         return { itemId: i.id, name: i.name, strength: armStrength(this.effective.body, lvl ? reducedBonus(bonus, lvl) : bonus), tnMod, damaged: lvl ?? null };
       });
+    // Autosofts (R2 p.99–100): a drone's working TAPS / ClearSight ratings, reassigned every preparation (none off a drone).
+    this.effective.autosofts = isDroneSystem(this, globalThis.CONFIG?.SR2E?.vehicleDesignTables)
+      ? autosoftRatings(this.parent?.items ?? [], { removed: this.parent?.flags?.sr2e?.custDelivery ?? {}, subsys: this.subsysItems })
+      : { gunnery: 0, perception: 0 };
     // Usable Cargo and Load: the effective gross − the design options − every mod's consumption (the one capacity
     // rule, module/rules/vehicle-design.mjs; Rigger 2 p.113, p.115, p.120).
     const use = mountUse(this.parent?.items ?? [], { vehicleType: this.vehicleType });   // mounted weapons (R2 p.132–133)

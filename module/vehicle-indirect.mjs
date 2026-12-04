@@ -15,6 +15,21 @@ import { gmOp, gmCall, controllerOf } from "./vehicle-play.mjs";
 import { enqueueAttack } from "./engagement.mjs";
 import { workingImplant } from "./drugs.mjs";
 import { areaEffect, scatter, SCATTER, indirectFireTest } from "./rules/vehicle-gunnery-rules.mjs";
+import { droneGunneryDice, isDroneSystem } from "./rules/drone-rules.mjs";
+
+/**
+ * Who makes a vehicle's Gunnery Test (R2 p.65, p.67; docs/PLAN-autosofts.md step 4): the network dispatch first
+ * (a primary → its operator; a captain-mode or secondary drone → the drone), then the controller, else a drone with
+ * no controller fires on its own. `{ roller }`, `{ refused }` or `{ roller: null }`.
+ */
+async function gunneryRoller(vehicle) {
+  const net = (await import("./rc-net.mjs")).networkGunner(vehicle);
+  if (net?.refused) return { refused: net.refused };
+  if (net?.gunner) return { roller: net.gunner };
+  const c = controllerOf(vehicle);
+  if (c) return { roller: c };
+  return { roller: isDroneSystem(vehicle.system, CONFIG.SR2E.vehicleDesignTables) ? vehicle : null };
+}
 
 const esc = (s) => foundry.utils.escapeHTML(String(s ?? ""));
 const hq = (uuid, fn) => enqueueAttack(`vdmg:${uuid}`, fn);
@@ -165,10 +180,14 @@ export async function promptIndirectFire(spotter, { targetToken = null } = {}) {
   for (const a of game.actors) for (const i of a.items) if (i.type === "weapon" && i.system.ammo?.guided?.kind === "missile" && a.testUserPermission(game.user, "OBSERVER"))
     missiles.push({ uuid: i.uuid, label: `${a.name}: ${i.system.ammo.loadedName || i.name} (Int ${i.system.ammo.guided.intelligence}, Sensor ${i.system.ammo.guided.sensor})`, g: i.system.ammo.guided });
   const sig = S.baseSignature(target, null);
-  // A vehicle spots with its sensors; its controller (the rigger) rolls (p.60).
-  const roller = spotter.type === "vehicle" ? controllerOf(spotter) : spotter;
+  // A vehicle spots with its sensors; its controller (the rigger) rolls (p.60) — or the drone itself (p.65, p.67).
+  const pick = spotter.type === "vehicle" ? await gunneryRoller(spotter) : { roller: spotter };
+  if (pick.refused) return ui.notifications.warn(`SR2E | ${pick.refused}`);
+  const roller = pick.roller;
   if (!roller) return ui.notifications.warn(`SR2E | ${spotter.name} has no controller to make the Indirect Fire Test.`);
-  const skill = roller.items.find(i => i.type === "skill" && /gunnery/i.test(i.name));
+  // A drone rolling for itself: Pilot + TAPS (+ a robot's Threat), no concentration (R2 p.67, p.100).
+  const droneDice = roller.type === "vehicle" ? droneGunneryDice(roller.system) : null;
+  const skill = droneDice ? null : roller.items.find(i => i.type === "skill" && /gunnery/i.test(i.name));
   // The Indirect Fire Concentration of Gunnery (p.60): its own rating when the skill has it.
   const c = skill?.system?.concentration;
   const conc = c && /indirect/i.test(c.name ?? "") && c.rating > 0 ? c.rating : null;
@@ -186,13 +205,13 @@ export async function promptIndirectFire(spotter, { targetToken = null } = {}) {
   const picked = missiles.find(m => m.uuid === res.missile)?.g ?? { intelligence: Number(res.int) || 0, sensor: Number(res.sen) || 0 };
   const base = Number.isFinite(Number(res.sig)) && res.sig !== "" ? Number(res.sig) : null;
   if (base == null) return ui.notifications.warn("SR2E | The GM must set this target's Signature (Rigger 2 p.61).");
-  const gun = skill?.system?.rating ?? 0;
+  const gun = droneDice ? droneDice.dice : skill?.system?.rating ?? 0;
   const t = indirectFireTest({ concentration: conc, gunnery: gun, sensor: picked.sensor, intelligence: picked.intelligence });
   const tn = Math.max(2, base + (Number(res.vis) || 0) + t.tnMod);
   const id = foundry.utils.randomID(16);
   const combat = game.combat;
   const result = await roller.rollSuccessTest(t.dice, tn, {
-    label: `Indirect Fire Test → ${target.name} (R2 p.60: ${conc != null ? "Indirect Fire Concentration" : "Gunnery +2 TN"}, +${t.dice - (conc ?? gun)} missile dice)`,
+    label: `Indirect Fire Test → ${target.name} (R2 p.60: ${conc != null ? "Indirect Fire Concentration" : droneDice ? `${droneDice.note} +2 TN` : "Gunnery +2 TN"}, +${t.dice - (conc ?? gun)} missile dice)`,
     sourceLabel: "Indirect Fire", tnContext: { kind: "indirectFire", key: "gunnery", skillCategory: "active" },
     flags: { sr2e: { indirectFire: { id, spotterUuid: spotter.uuid, targetUuid: target.uuid, targetTokenUuid: tok.document?.uuid ?? tok.uuid,
       route: eq.ok ? eq.route : "override", designatorItemId: eq.designator?.item.id ?? "", combatId: combat?.id ?? "", round: combat?.round ?? 0 } } } });
@@ -207,9 +226,17 @@ export async function promptIndirectFire(spotter, { targetToken = null } = {}) {
  * lostAfterSpotting, name }.
  */
 export async function areaEffectAttack(ae) {
-  const gunner = ae.gunnerUuid ? fromUuidSync(ae.gunnerUuid) : (canvas?.tokens?.controlled?.[0]?.actor ?? game.user.character);
-  if (!gunner) throw new Error(ae.gunnerUuid ? "the gunner is gone" : "select the firer's token (or assign a character)");
-  if (!gunner.isOwner) throw new Error("the gunner's player or the GM rolls this");
+  const picked = ae.gunnerUuid ? fromUuidSync(ae.gunnerUuid) : (canvas?.tokens?.controlled?.[0]?.actor ?? game.user.character);
+  if (!picked) throw new Error(ae.gunnerUuid ? "the gunner is gone" : "select the firer's token (or assign a character)");
+  // A selected vehicle fires like any vehicle weapon (R2 p.65, p.67): its primary's operator, else the drone itself.
+  const pick = picked.type === "vehicle" ? await gunneryRoller(picked) : { roller: picked };
+  if (pick.refused) throw new Error(pick.refused);
+  const gunner = pick.roller;
+  if (!gunner) throw new Error(`${picked.name} has no one to fire it`);
+  const droneDice = gunner.type === "vehicle" ? droneGunneryDice(gunner.system) : null;
+  // A drone firing as itself may be rolled by its network operator, who need not own it (plan R4 #2).
+  const netOwner = droneDice ? (await import("./rc-net.mjs")).networkControllerOf(gunner)?.isOwner : false;
+  if (!gunner.isOwner && !netOwner) throw new Error("the gunner's player or the GM rolls this");
   const res = await foundry.applications.api.DialogV2.prompt({ window: { title: `Area-effect attack — ${ae.name ?? ""}` },
     content: `<p>Rigger 2 p.60–61${ae.lostAfterSpotting ? ": the lock was lost after a successful Indirect Fire Test — the TN as for a radar designator; the spotting successes don't count" : ""}.</p>
       <div class="form-group"><label>Targeting device:</label><select name="device">${[["laser", "Laser designator"], ["microwave", "Microwave designator"], ["radar", "Radar designator"], ["sensor", "Vehicle sensor only"]]
@@ -221,9 +248,10 @@ export async function areaEffectAttack(ae) {
   if (!res) return;
   const band = areaEffect(res.device, Number(res.dist), Number(res.flux) || 0);
   if (!band) return ui.notifications.warn("SR2E | Outside every range on the Area-Effect Target Numbers Table (Rigger 2 p.61): the GM's call.");
-  const skill = gunner.items.find(i => i.type === "skill" && /gunnery/i.test(i.name))?.system?.rating ?? 0;
-  const r = await gunner.rollSuccessTest(skill, band.tn, { label: `Area-effect attack: ${band.band} range, TN ${band.tn} (R2 p.61)`, sourceLabel: "Gunnery",
-    poolDice: Number(res.pool) ? { combat: Number(res.pool) } : undefined, tnContext: { kind: "attack", key: "gunnery", skillCategory: "active" } });
+  // A drone: Pilot + TAPS (+ Threat), no Combat Pool (R2 p.67, p.100).
+  const skill = droneDice ? droneDice.dice : gunner.items.find(i => i.type === "skill" && /gunnery/i.test(i.name))?.system?.rating ?? 0;
+  const r = await gunner.rollSuccessTest(skill, band.tn, { label: `Area-effect attack: ${band.band} range, TN ${band.tn} (R2 p.61${droneDice ? `; ${droneDice.note}` : ""})`, sourceLabel: "Gunnery",
+    poolDice: !droneDice && Number(res.pool) ? { combat: Number(res.pool) } : undefined, tnContext: { kind: "attack", key: "gunnery", skillCategory: "active" } });
   if (!r) return;
   const sc = SCATTER[band.band];
   const roll = await new Roll(`${sc.dice}d6`).evaluate();

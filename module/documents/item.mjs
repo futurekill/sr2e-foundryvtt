@@ -1,3 +1,4 @@
+import { droneGunneryDice } from "../rules/drone-rules.mjs";
 import { passengerGate, passengerLimit, vehicleSpellMods } from "../chase.mjs";
 import { adeptPowersWork, weaponUsable, inAnimalForm } from "../rules/shapeshift-rules.mjs";
 import { parseDrainCode } from "../data/item-data.mjs";
@@ -850,10 +851,11 @@ export class SR2EItem extends Item {
 
     // A drone firing on its own (R2 p.65, p.67; 5a.2): the Pilot Rating replaces the skill; no pools, no defaulting.
     // A robot adds its Threat Rating (R2 p.67; core p.187: permanent dice on any test).
+    // TAPS Sharpshooter (R2 p.100) through droneGunneryDice, shared with every autonomous Gunnery roller.
     if (actor.type === "vehicle") {
-      const threat = actor.system.isRobot ? Math.max(0, actor.system.threatRating ?? 0) : 0;
-      skillRating = (actor.system.effective?.pilot ?? actor.system.pilot ?? 0) + threat;
-      skillVariantNote = threat ? `Pilot + ${threat} Threat` : "Pilot";
+      const g = droneGunneryDice(actor.system);
+      skillRating = g.dice;
+      skillVariantNote = g.note;
     }
 
     // Untrained: default to the skill's linked Attribute via the Skill Web

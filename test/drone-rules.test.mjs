@@ -126,3 +126,58 @@ it("rigger combat order (R2 p.80): every ten phases, highest first, ties to the 
   expect(rcombatSchedule({ intruder: 8, defender: 8 })).toEqual(["defender", "intruder"]);
   expect(rcombatSchedule({ intruder: 0, defender: 5 })).toEqual(["defender"]);
 });
+
+import { isDroneSystem, autosoftRatings, droneGunneryDice, dronePerceptionDice } from "../module/rules/drone-rules.mjs";
+import { modProblems, modDesignDP } from "../module/rules/vehicle-design.mjs";
+import { customizationQuote } from "../module/rules/vehicle-custom.mjs";
+import { readFileSync, readdirSync, existsSync } from "node:fs";
+describe("Autosofts (Rigger 2 p.99–100; docs/PLAN-autosofts.md)", () => {
+  const mod = (key, rating, extra = {}) => ({ id: extra.id ?? `${key}${rating}`, type: "vehicle_mod", system: { modKey: key, rating, custom: { state: extra.state ?? "" } } });
+  it("a drone is its type, or a designed chassis with the drone trait (rotor/vector drones)", () => {
+    expect(isDroneSystem({ vehicleType: "drone" })).toBe(true);
+    const tables = { chassis: { rotoDrone: { drone: true }, heli: {} } };
+    expect(isDroneSystem({ vehicleType: "rotor", design: { chassisKey: "rotoDrone" } }, tables)).toBe(true);
+    expect(isDroneSystem({ vehicleType: "rotor", design: { chassisKey: "heli" } }, tables)).toBe(false);
+    expect(isDroneSystem({ vehicleType: "ground" })).toBe(false);
+  });
+  it("the highest working autosoft per task; unfinished, removed and wrecked ones count for nothing; damage reduces", () => {
+    const items = [mod("autosoft-taps", 2), mod("autosoft-taps", 1, { id: "low" }), mod("autosoft-clearsight", 3),
+      mod("autosoft-taps", 5, { id: "parts", state: "parts" }), mod("autosoft-taps", 5, { id: "gone" }), mod("autosoft-clearsight", 5, { id: "wreck" })];
+    expect(autosoftRatings(items, { removed: { gone: "removed" }, subsys: { wreck: "S" } })).toEqual({ gunnery: 2, perception: 3 });
+    expect(autosoftRatings([mod("autosoft-taps", 3, { id: "a" })], { subsys: { a: "L" } }).gunnery).toBe(2);   // Light −1
+    expect(autosoftRatings([mod("autosoft-taps", 5, { id: "a" })], { subsys: { a: "M" } }).gunnery).toBe(2);   // Moderate halved
+    expect(autosoftRatings([{ type: "gear", system: { modKey: "autosoft-taps", rating: 4 } }])).toEqual({ gunnery: 0, perception: 0 });
+  });
+  it("a drone's own Gunnery: Pilot + TAPS + a robot's Threat, once", () => {
+    expect(droneGunneryDice({ pilot: 3, effective: { pilot: 4, autosofts: { gunnery: 2 } } })).toMatchObject({ dice: 6, taps: 2 });
+    expect(droneGunneryDice({ effective: { pilot: 3, autosofts: { gunnery: 1 } }, isRobot: true, threatRating: 2 }).dice).toBe(6);
+    expect(droneGunneryDice({ pilot: 2 }).dice).toBe(2);
+  });
+  it("ClearSight: Pilot + Rating for the drone, capped at the rigger's Intelligence, never on a combat-related test", () => {
+    const sys = { effective: { pilot: 3, autosofts: { perception: 5 } } };
+    expect(dronePerceptionDice({ sys }).dice).toBe(8);
+    expect(dronePerceptionDice({ sys, combat: true }).dice).toBe(3);
+    expect(dronePerceptionDice({ sys, rigger: { intelligence: 4 }, extra: 1 })).toMatchObject({ dice: 9, clearSight: 4 });
+    expect(dronePerceptionDice({ sys, rigger: { intelligence: 4 }, combat: true }).dice).toBe(4);
+  });
+  // The shipped Rigger 2 items (skipped when the sibling repo is absent).
+  const dir = "../sr2e-rigger-2/packs-src/r2-vehicle-mods";
+  const load = (re) => JSON.parse(readFileSync(`${dir}/${readdirSync(dir).find(f => re.test(f))}`, "utf8"));
+  it.skipIf(!existsSync(dir))("design: drones only, Rating × 2,500 points in the priced band, nothing above it", () => {
+    const taps = load(/^TAPS_Sharpshooter_Autosoft_/).system, cs = load(/^IPA_ClearSight_Autosoft_/).system;
+    expect(modProblems({ ...taps, rating: 1 }, {}, { drone: false })).toContain("drones only");
+    expect(modProblems({ ...taps, rating: 2 }, {}, { drone: true })).toEqual([]);
+    expect(modDesignDP({ ...taps, rating: 2 })).toBe(5000);
+    expect(modDesignDP({ ...cs, rating: 3 })).toBe(7500);
+    expect(modProblems({ ...taps, rating: 3 }, {}, { drone: true }).join()).toMatch(/over the maximum 2/);
+    expect(modProblems({ ...cs, rating: 4 }, {}, { drone: true }).join()).toMatch(/over the maximum 3/);
+  });
+  it.skipIf(!existsSync(dir))("customization: Rating × 250,000¥, CF 1, TN 6; no price above the band", () => {
+    const taps = load(/^TAPS_Sharpshooter_Autosoft_/).system;
+    const q2 = customizationQuote(taps, 2, { traits: new Set(["drone"]) });
+    expect(q2.problems ?? []).toEqual([]);
+    expect(q2).toMatchObject({ price: 500000 });
+    const q3 = customizationQuote(taps, 3, { traits: new Set(["drone"]) });
+    expect((q3.problems ?? []).join()).toMatch(/ratings 1–2/);
+  });
+});

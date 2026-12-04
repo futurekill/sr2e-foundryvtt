@@ -21501,6 +21501,57 @@ function stubWorldSettings(keys) {
         });
       });
 
+      describe("Autosofts (R2 p.99–100; docs/PLAN-autosofts.md)", function () {
+        it("TAPS adds to the drone's own Gunnery (weapon and area effect), once with a robot's Threat; removed or wrecked counts for nothing; ClearSight is derived", async function () {
+          this.timeout(30000);
+          const RCN = await import("../rc-net.mjs");
+          const IND = await import("../vehicle-indirect.mjs");
+          const pc = await Actor.create({ name: "Quench Auto Rigger", type: "character", system: { rigging: true, vehicleControlRig: 1 } }); made.push(pc);
+          const [deck] = await pc.createEmbeddedDocuments("Item", [{ name: "Quench Auto Deck", type: "gear", system: { rating: 1 }, flags: { sr2e: { rule: "rc-deck" } } }]);
+          const d = await mk("Quench Auto Drone", { vehicleType: "drone", pilot: 3 });
+          const [gun] = await d.createEmbeddedDocuments("Item", [{ name: "Quench Auto SMG", type: "weapon", system: { weaponType: "firearm", damageCode: "6M", ammo: { max: 0, current: 0 }, firingModes: { sa: true } } }]);
+          const soft = await d.createEmbeddedDocuments("Item", [
+            { name: "TAPS Sharpshooter Autosoft", type: "vehicle_mod", system: { modType: "electronics", modKey: "autosoft-taps", rating: 2 } },
+            { name: "IPA ClearSight Autosoft", type: "vehicle_mod", system: { modType: "electronics", modKey: "autosoft-clearsight", rating: 3 } }]);
+          // createEmbeddedDocuments returns items out of order: find them by key.
+          const taps = soft.find(i => i.system.modKey === "autosoft-taps"), cs = soft.find(i => i.system.modKey === "autosoft-clearsight");
+          assert.deepEqual(d.system.effective.autosofts, { gunnery: 2, perception: 3 });
+          assert.equal(d._gunneryAttackDice().baseDice, 5, "the dialog: Pilot 3 + TAPS 2");
+          await call("rcSubscribe", { deckUuid: deck.uuid, vehicleUuid: d.uuid, on: true });
+          await call("rcAffiliate", { deckUuid: deck.uuid, vehicleUuid: d.uuid, on: true });
+          await call("rcConnect", { deckUuid: deck.uuid, operatorUuid: pc.uuid });
+          const seen = [], orig = d.rollSuccessTest.bind(d);
+          const spy = () => { seen.length = 0; d.rollSuccessTest = (dice, tn, o) => { seen.push(dice); return orig(dice, tn, o); }; };
+          spy();
+          try { await gun._rollWeaponAttack({ gunner: d, range: "short", _engage: { key: "quench-auto-gun", token: null } }); } finally { d.rollSuccessTest = orig; }
+          assert.equal(seen[0], 5, "captain's chair: the drone fires on Pilot 3 + TAPS 2");
+          // The area-effect attack (R2 p.60–61) with the drone selected: dispatched to the drone itself, no Combat Pool.
+          const prompt = foundry.applications.api.DialogV2.prompt;
+          foundry.applications.api.DialogV2.prompt = async () => ({ device: "laser", dist: 200, flux: 0, pool: 4 });
+          spy();
+          try { await IND.areaEffectAttack({ gunnerUuid: d.uuid, device: "laser", distance: 200 }); }
+          finally { d.rollSuccessTest = orig; foundry.applications.api.DialogV2.prompt = prompt; }
+          assert.equal(seen[0], 5, "area effect: Pilot + TAPS");
+          await d.update({ "system.design.traits": ["drone", "robot"], "system.threatRating": 2, "system.learningPool.dice": 0 });
+          spy();
+          try { await gun._rollWeaponAttack({ gunner: d, range: "short", _engage: { key: "quench-auto-gun-2", token: null } }); } finally { d.rollSuccessTest = orig; }
+          assert.equal(seen[0], 7, "a robot: Pilot 3 + TAPS 2 + Threat 2, Threat once");
+          await d.update({ [`flags.sr2e.custDelivery.${taps.id}`]: "removed", [`flags.sr2e.custDelivery.${cs.id}`]: "removed" });
+          assert.deepEqual(d.system.effective.autosofts, { gunnery: 0, perception: 0 }, "a removal record: gone at once");
+          // (The GM's recovery then deletes a removed item; a fresh one in parts only:)
+          await d.update({ "flags.sr2e.-=custDelivery": null });
+          await d.createEmbeddedDocuments("Item", [{ name: "TAPS (parts)", type: "vehicle_mod", system: { modKey: "autosoft-taps", rating: 2, custom: { state: "parts" } } }]);
+          assert.equal(d.system.effective.autosofts.gunnery, 0, "parts only: not working yet");
+          await call("rcJump", { deckUuid: deck.uuid, vehicleUuid: d.uuid });
+          assert.equal(RCN.networkGunner(d).gunner, pc, "primary: the operator fires with their own Gunnery, no TAPS (p.100)");
+        });
+        it("a non-drone gets no autosoft", async function () {
+          const car = await mk("Quench Auto Car", { vehicleType: "ground", pilot: 0 });
+          await car.createEmbeddedDocuments("Item", [{ name: "TAPS", type: "vehicle_mod", system: { modKey: "autosoft-taps", rating: 2 } }]);
+          assert.deepEqual(car.system.effective.autosofts, { gunnery: 0, perception: 0 });
+        });
+      });
+
       describe("Part 5a review fixes (c5a r1)", function () {
         it("a new operator doesn't inherit a primary (#4); a drone affiliated this Turn sits it out (#5); a crew driver blocks affiliation (#2)", async function () {
           this.timeout(30000);

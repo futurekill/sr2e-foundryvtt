@@ -17,6 +17,7 @@ import { closeTestForKarma } from "./karma.mjs";
 import { defenseQueue } from "./spell-defense.mjs";
 import { chaseOf, findEntry, findAboard, activeChases, actionOf, poolsLocked, chaseUnion, actingActorOf, operatorOf } from "./chase-state.mjs";
 import * as RCN from "./rc-net.mjs";
+import { dronePerceptionDice } from "./rules/drone-rules.mjs";
 import { isRigger2 } from "./vehicle-mode.mjs";
 import { npcThreat } from "./rules/npc-rules.mjs";
 import { VEHICLE_POINTS, TERRAIN_POINTS, r2ClassFor, speedPoints, maneuverScore, accelerateTN, positioningTN, hidingTN,
@@ -100,7 +101,7 @@ function riggedOf(entry) {
 const vcrOf = (entry) => (riggedOf(entry) ? fromUuidSync(actingActorOf(entry)).system.vehicleControlRig : 0);
 /** A networked drone not rigged (secondary / captain): its own Pilot, no pools (5a.2). */
 // Not an operator driving a hardwired vehicle from aboard it: that's their own skill, manual or datajack (c5a r1 #8).
-const pilotOnly = (entry) => !entry?.driver && !!operatorOf(entry) && !riggedOf(entry)
+export const pilotOnly = (entry) => !entry?.driver && !!operatorOf(entry) && !riggedOf(entry)
   && !(RCN.hardwiredTo(fromUuidSync(entry.uuid)) && (entry.aboard ?? []).includes(operatorOf(entry)));
 /** What an extended-range missile can still move this Turn (6b.3): its fixed speed less what it already moved. */
 const missileBudgetLeft = (ch, r, eid) => Math.max(0, (Number(ch.entries[eid]?.missile?.speed) || 0) - (Number(ch.turns?.[r]?.[eid]?.moved) || 0));
@@ -282,8 +283,10 @@ async function begin({ combatId, round, eid, kind, actorUuid = null, target = nu
     // A rail vehicle runs on fixed rails (R2 p.36; 5c review #7): it can only change speed.
     if (["position", "hide", "ram"].includes(kind) && fromUuidSync(e.uuid)?.getFlag("sr2e", "rail")) throw new Error("it runs on rails: it can only speed up or slow down (Rigger 2 p.36)");
     const actor = kind === "relocate" ? actorUuid : actingActorOf(e);
-    if (kind === "relocate" && !(e.driver === actor || (e.aboard ?? []).includes(actor))) throw new Error("the spotter must be aboard the pursuing vehicle");
-    if (!owns(user, actor)) throw new Error(`${user?.name} may not act for that character`);
+    // A pilot-only drone searches for itself, on its Pilot (R2 p.67; docs/PLAN-autosofts.md step 5).
+    const droneSpot = kind === "relocate" && actor === e.uuid && pilotOnly(e);
+    if (kind === "relocate" && !droneSpot && !(e.driver === actor || (e.aboard ?? []).includes(actor))) throw new Error("the spotter must be aboard the pursuing vehicle");
+    if (!owns(user, actor) && !(droneSpot && owns(user, operatorOf(e)))) throw new Error(`${user?.name} may not act for that character`);
     const { members, rep } = groupOf(ch, eid);
     // A rail vehicle in the group can't be positioned, hidden or rammed with it either (c5c r2 #2).
     if (["position", "hide", "ram"].includes(kind) && members.some(m => fromUuidSync(ch.entries[m]?.uuid)?.getFlag("sr2e", "rail")))
@@ -347,12 +350,18 @@ async function begin({ combatId, round, eid, kind, actorUuid = null, target = nu
       tn = relocatingTN({ signature: vehicleStats(hidden).signature, ms: t.ms, hideMs: hideT.ms, over, autonav,
                           hideSuccesses: ch.pairs[target].contact.successes ?? 0, hideTerrain: ch.entries[targetEid].terrain,
                           damageTn: stats.damageTn, groupExtra: g });
-      dice = actorDoc?.system?.intelligence?.value ?? 0;
-      // R2 p.17: an improved datajack (Level 2+) adds Level − 1 dice to Perception Tests while rigging.
-      const dj = riggedInto(actorDoc, vehicle) ? actorDoc.improvedDatajackDice?.() ?? 0 : 0;
-      if (dj) { dice += dj; note = ` + ${dj} improved datajack (R2 p.17)`; }
-      const ep = actorDoc?.system?.enhancedPerception ?? 0;   // a Perception Test (CSH p.104)
-      if (ep) { dice += ep; note += ` + ${ep} Enhanced Perception (CSH p.104)`; }
+      if (droneSpot) {
+        // Pilot (+ a robot's Threat); never ClearSight — Relocate is a combat test (R2 p.100).
+        const d = dronePerceptionDice({ sys: vehicle.system, combat: true });
+        dice = d.dice; note = ` (${d.note})`;
+      } else {
+        dice = actorDoc?.system?.intelligence?.value ?? 0;
+        // R2 p.17: an improved datajack (Level 2+) adds Level − 1 dice to Perception Tests while rigging.
+        const dj = riggedInto(actorDoc, vehicle) ? actorDoc.improvedDatajackDice?.() ?? 0 : 0;
+        if (dj) { dice += dj; note = ` + ${dj} improved datajack (R2 p.17)`; }
+        const ep = actorDoc?.system?.enhancedPerception ?? 0;   // a Perception Test (CSH p.104)
+        if (ep) { dice += ep; note += ` + ${ep} Enhanced Perception (CSH p.104)`; }
+      }
     } else {
       const sk = e.missile ? missileSkill(e) : pilotOnly(e) ? pilotSkill(vehicle) : actorDoc._vehicleSkill(vehicle, { mode: vcr ? "rigged" : "manual" });
       const oppMs = opponents.length ? highestMs(ch, round, opponents) : t.ms;
@@ -1162,7 +1171,8 @@ export async function chaseAction(combat, eid, kind, { target = null, actorUuid 
     const { aid, inputs } = await gmCall("chaseBegin", { combatId: combat.id, round: combat.round, eid, kind, actorUuid, target, expectRevs, stopDistance });
     const actor = fromUuidSync(kind === "relocate" ? actorUuid : actingActorOf(e));
     const parts = inputs.parts.map(([l, v]) => `${esc(l)} ${v > 0 ? "+" : ""}${v}`).join(", ");
-    const kindNote = kind === "relocate" ? "Perception Test (Intelligence) against the hiding vehicle's Signature" : "Driving Test against Handling";
+    const droneSpot = kind === "relocate" && actorUuid === e.uuid;
+    const kindNote = kind === "relocate" ? `Perception Test (${droneSpot ? "Pilot" : "Intelligence"}) against the hiding vehicle's Signature` : "Driving Test against Handling";
     const cap = Math.min(inputs.controlCap, actor.system.dicePools?.control?.value ?? 0);
     const control = await askControl(`${actor.name}: ${KIND_LABEL[kind]}`,
       `<p>${kindNote}: <strong>${inputs.dice} dice vs TN ${inputs.tn}</strong> (${inputs.base}${parts ? `; ${parts}` : ""}). A Complex Action (R2 p.45).</p>`, cap);
@@ -1171,12 +1181,12 @@ export async function chaseAction(combat, eid, kind, { target = null, actorUuid 
     const paid = control ? await spendChase(actor, control, combat.id, aid) : 0;
     await gmCall("chaseArm", { combatId: combat.id, aid });
     // A pilot-only drone rolls its own test: none of its operator's modifiers (5.0 droneCtx).
-    const roller = kind !== "relocate" && pilotOnly(e) ? fromUuidSync(e.uuid) : actor;
+    const roller = (kind !== "relocate" && pilotOnly(e)) || droneSpot ? fromUuidSync(e.uuid) : actor;
     // Its own Learning / IVIS Pool dice (R2 p.67; c5a r1 #10).
     const dp = roller.type === "vehicle" ? await (await import("./learning-pool.mjs")).askDronePools(roller, { scopedOk: game.user.isGM }) ?? { n: 0, label: "" } : { n: 0, label: "" };
     await roller.rollSuccessTest(inputs.dice + dp.n, inputs.tn, {
       label: `${KIND_LABEL[kind]} (R2 p.${{ accelerate: 45, brake: 45, position: 47, hide: 48, relocate: 49, ram: 47 }[kind]})${dp.label}`,
-      sourceLabel: kind === "relocate" ? "Intelligence" : "Driving",
+      sourceLabel: kind === "relocate" ? (droneSpot ? "Pilot" : "Intelligence") : "Driving",
       ...(paid ? { paidPoolDice: { control: paid } } : {}),
       flags: { sr2e: { chaseAction: { combatId: combat.id, aid }, ...(dp.flags ?? {}) } } });
   } catch (err) { notify(err); }

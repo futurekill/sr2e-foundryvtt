@@ -177,3 +177,65 @@ export function ccssPerceptionTn(event, { tamperSuccesses = 0, onAlert = false }
   const base = event === "tamper-success" ? 3 * Math.max(0, Number(tamperSuccesses) || 0) : PERCEPTION_EVENTS[event];
   return Math.max(2, base - (onAlert ? 2 : 0));
 }
+
+/* ── Autosofts (R2 p.99–100; docs/PLAN-autosofts.md) ──────────────────────────────────────────────────────────── */
+
+/** The two autosofts' modKeys → the task they help with. */
+export const AUTOSOFT_KEYS = Object.freeze({ "autosoft-taps": "gunnery", "autosoft-clearsight": "perception" });
+
+/**
+ * Is this vehicle a drone (R2 p.62)? Its type, or — for a Workshop design typed rotor / vectored thrust — its chassis'
+ * `drone` trait in the registered design tables. `sys` = the vehicle's system data.
+ */
+export function isDroneSystem(sys, tables = null) {
+  if (sys?.vehicleType === "drone") return true;
+  const key = sys?.design?.chassisKey;
+  return !!(key && tables?.chassis?.[key]?.drone);
+}
+
+/**
+ * Autosoft ratings on a drone (R2 p.99): per task the highest WORKING autosoft — installed, built in or finished
+ * (never parts / tested / removed), not removed by a customization record, not Serious/Deadly subsystem damage; Light
+ * and Moderate damage reduce the rating (Table 8). `removed` = custDelivery map, `subsys` = { itemId: level }.
+ */
+export function autosoftRatings(items = [], { removed = {}, subsys = {} } = {}) {
+  const out = { gunnery: 0, perception: 0 };
+  for (const i of items) {
+    const task = i?.type === "vehicle_mod" ? AUTOSOFT_KEYS[i.system?.modKey] : null;
+    if (!task || !["", "done", "factory"].includes(i.system?.custom?.state ?? "") || removed?.[i.id] === "removed") continue;
+    const lvl = subsys?.[i.id] ?? null;
+    if (lvl === "S" || lvl === "D") continue;
+    const r = Math.max(0, Number(i.system?.rating) || 0);
+    out[task] = Math.max(out[task], lvl === "L" ? Math.max(0, r - 1) : lvl === "M" ? Math.floor(r / 2) : r);
+  }
+  return out;
+}
+
+/**
+ * A drone's own Gunnery dice (R2 p.67, p.100): Pilot + TAPS Sharpshooter + a robot's Threat (p.67; core p.187). Only
+ * for a drone firing on its own — a rigger directly controlling it uses their own Gunnery (no TAPS, p.100).
+ */
+export function droneGunneryDice(sys = {}) {
+  const pilot = Math.max(0, Number(sys.effective?.pilot ?? sys.pilot) || 0);
+  const taps = Math.max(0, Number(sys.effective?.autosofts?.gunnery) || 0);
+  const threat = sys.isRobot ? Math.max(0, Number(sys.threatRating) || 0) : 0;
+  const parts = [`Pilot ${pilot}`, ...(taps ? [`TAPS ${taps} (R2 p.100)`] : []), ...(threat ? [`Threat ${threat}`] : [])];
+  return { dice: pilot + taps + threat, pilot, taps, threat, note: parts.join(" + ") };
+}
+
+/**
+ * A Perception Test through a drone (R2 p.67, p.100): the drone alone rolls Pilot + ClearSight (+ a robot's Threat);
+ * a rigger perceiving through it rolls Intelligence + ClearSight capped at that Intelligence. ClearSight never helps a
+ * combat-related test. `extra` = other dice the caller already knows (improved datajack, Enhanced Perception).
+ */
+export function dronePerceptionDice({ sys = {}, rigger = null, combat = false, extra = 0 }) {
+  const cs = combat ? 0 : Math.max(0, Number(sys.effective?.autosofts?.perception) || 0);
+  if (rigger) {
+    const int = Math.max(0, Number(rigger.intelligence) || 0), add = Math.min(cs, int);
+    return { dice: int + add + extra, clearSight: add, note: `Intelligence ${int}${add ? ` + ClearSight ${add} (R2 p.100)` : ""}` };
+  }
+  const pilot = Math.max(0, Number(sys.effective?.pilot ?? sys.pilot) || 0);
+  const threat = sys.isRobot ? Math.max(0, Number(sys.threatRating) || 0) : 0;
+  return { dice: pilot + cs + threat + extra, clearSight: cs,
+    note: `Pilot ${pilot}${cs ? ` + ClearSight ${cs} (R2 p.100)` : ""}${threat ? ` + Threat ${threat}` : ""}` };
+}

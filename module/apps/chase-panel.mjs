@@ -4,8 +4,8 @@
  * Points and take vehicle actions; aboard characters relocate hidden vehicles. Every change is a GM op (chase.mjs).
  */
 import { gmCall } from "../vehicle-play.mjs";
-import { chaseOf } from "../chase-state.mjs";
-import { hasChase, rollDriverPoints, chaseAction, vehicleStats, classOf, chaseResume, chaseApplyNow } from "../chase.mjs";
+import { chaseOf, operatorOf } from "../chase-state.mjs";
+import { hasChase, rollDriverPoints, chaseAction, vehicleStats, classOf, chaseResume, chaseApplyNow, pilotOnly } from "../chase.mjs";
 import { VEHICLE_POINTS, TERRAINS, R2_CLASS_LABELS } from "../rules/vehicle-combat-rules.mjs";
 import { isRigger2 } from "../vehicle-mode.mjs";
 
@@ -90,6 +90,8 @@ export class ChasePanel extends HandlebarsApplicationMixin(ApplicationV2) {
       const hidden = p.contact && p.contact !== true;
       const P = ch.entries[p.pursuer];
       const spotters = P ? [P.driver, ...(P.aboard ?? [])].filter(u => u && owns(u)).map(u => ({ uuid: u, name: nameOf(u) })) : [];
+      // A pilot-only drone searches for itself, on its Pilot (R2 p.67); its owner or its operator's owner rolls.
+      if (P && pilotOnly(P) && (owns(P.uuid) || owns(operatorOf(P)))) spotters.push({ uuid: P.uuid, name: nameOf(P.uuid) });
       const Q = ch.entries[p.quarry], t = ch.turns?.[c.round] ?? {};
       // Ram (p.47–48): either side of the pursuit may ram the other; the GM op checks distance or entitlement.
       const rams = c.started ? [[p.pursuer, p.quarry], [p.quarry, p.pursuer]]

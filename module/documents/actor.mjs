@@ -1,5 +1,5 @@
 import { isRigger2 } from "../vehicle-mode.mjs";
-import { robotReaction, robotInitiativeDice } from "../rules/drone-rules.mjs";
+import { robotReaction, robotInitiativeDice, droneGunneryDice } from "../rules/drone-rules.mjs";
 import { rigDumpActive } from "../rig-dump.mjs";
 import { spottingTnMod } from "../vehicle-indirect.mjs";
 import { vehicleSkillMatches, vcrPerCircle } from "../rules/vehicle-r2-rules.mjs";
@@ -1389,7 +1389,8 @@ export class SR2EActor extends Actor {
    */
   _gunneryAttackDice() {
     // A drone firing on its own (R2 p.65, p.67; 5a.2): its Pilot replaces Gunnery; no pools.
-    if (this.type === "vehicle") { const p = this.system.effective?.pilot ?? this.system.pilot ?? 0; return { skillCap: 0, baseDice: p, defaultingPenalty: 0 }; }
+    // TAPS Sharpshooter adds its Rating (R2 p.100); a robot its Threat — droneGunneryDice, the one helper every roller uses.
+    if (this.type === "vehicle") return { skillCap: 0, baseDice: droneGunneryDice(this.system).dice, defaultingPenalty: 0 };
     const rating = this.items.find(
       i => i.type === "skill" && i.name.toLowerCase() === "gunnery"
     )?.system?.rating ?? 0;

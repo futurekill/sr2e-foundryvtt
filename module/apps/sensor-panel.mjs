@@ -4,13 +4,16 @@
  * the sensor components and footage guidance, the vehicle's locks and the EW that bears on it. Every change is a GM op
  * (module/vehicle-sensors.mjs).
  */
-import { gmCall } from "../vehicle-play.mjs";
+import { gmCall, riggedInto } from "../vehicle-play.mjs";
+import { isDroneSystem, dronePerceptionDice } from "../rules/drone-rules.mjs";
+import { networkControllerOf } from "../rc-net.mjs";
 import { transmitters, txFlux, componentsOf, lockOn, ewTermOf, edRuleOn, promptSensorTest, toggleEw, boostContext,
   hasSensors, BUILTIN, portsOf, footprintOf, barrageOf, barrageEcm, barrageResumable, baseSignature } from "../vehicle-sensors.mjs";
 import { r2Option } from "../vehicle-mode.mjs";
 import { boostProblems } from "../rules/vehicle-sensor-rules.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
+const esc = (t) => foundry.utils.escapeHTML(String(t ?? ""));
 const warn = (err) => ui.notifications.warn(`SR2E | ${err?.message ?? err}`);
 const KIND_LABEL = { sensor: "Sensors", ecm: "ECM", eccm: "ECCM", ed: "ED", ecd: "ECD", rcDeck: "Remote-control deck", radio: "Radio" };
 const COMPONENT_LABEL = { rangefinder: "rangefinders", ultrasound: "ultrasound", laserProximity: "laser proximity detectors",
@@ -25,7 +28,7 @@ export class SensorPanel extends HandlebarsApplicationMixin(ApplicationV2) {
     classes: ["sr2e", "sr2e-sensors"], tag: "div",
     window: { title: "Sensors", icon: "fas fa-satellite-dish", resizable: true },
     position: { width: 620, height: 640 },
-    actions: { test: SensorPanel.#test, toggle: SensorPanel.#toggle, condition: SensorPanel.#condition, boosts: SensorPanel.#boosts,
+    actions: { test: SensorPanel.#test, perception: SensorPanel.#perception, toggle: SensorPanel.#toggle, condition: SensorPanel.#condition, boosts: SensorPanel.#boosts,
       clear: SensorPanel.#clear, upgrade: SensorPanel.#upgrade, port: SensorPanel.#port, indirect: SensorPanel.#indirect,
       footprint: SensorPanel.#footprint, footprintClear: SensorPanel.#footprintClear, barrage: SensorPanel.#barrage, barrageEnd: SensorPanel.#barrageEnd }
   };
@@ -85,7 +88,7 @@ export class SensorPanel extends HandlebarsApplicationMixin(ApplicationV2) {
     const stuck = bRec?.state === "applying" && !barrageResumable(v);
     const barrage = bOn ? { on: true, flux: bOn.flux, signature: baseSignature(v) } : stuck ? { stuck: true } : bEcm ? { on: false } : null;
     return { barrage, footprint: fp ? { ...fp, flux: Math.round(fp.flux * 10) / 10, liveSum: Math.round(fp.liveSum * 10) / 10, reduced: fp.ops.length > 0 } : null,
-      gm, owner, rows, hasSensors: hasSensors(v), components: comp ? comp.components.map(k => COMPONENT_LABEL[k] ?? k) : [],
+      gm, owner, rows, hasSensors: hasSensors(v), perception: !!SensorPanel.#perceiver(v), components: comp ? comp.components.map(k => COMPONENT_LABEL[k] ?? k) : [],
       magnification: comp?.magnification ?? 0, rating: v.system.effective?.sensor ?? v.system.sensor ?? 0,
       footage: { possible: (v.system.effective?.sensor ?? 0) >= 1, storage, enlarge: (v.system.effective?.sensor ?? 0) * 20 },
       locks, affecting, boostIssues, edRule: edRuleOn(), builtin: rows.some(r => r.id === BUILTIN),
@@ -93,6 +96,41 @@ export class SensorPanel extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   static #test() { return promptSensorTest(this.vehicle); }
+
+  /**
+   * Who makes a Perception Test through this vehicle (R2 p.67, p.100; docs/PLAN-autosofts.md step 6): the user's
+   * character rigged into it, else the drone itself (its owner, its network operator's owner, or the GM). Null = none.
+   */
+  static #perceiver(v) {
+    const me = game.user.character ?? canvas?.tokens?.controlled?.map(t => t.actor).find(a => a?.type === "character" || a?.type === "npc");
+    if (me && riggedInto(me, v)) return { rigger: me };
+    if (!isDroneSystem(v.system, CONFIG.SR2E.vehicleDesignTables)) return null;
+    return game.user.isGM || v.isOwner || !!networkControllerOf(v)?.isOwner ? { rigger: null } : null;
+  }
+
+  /** A Perception Test through the vehicle: Pilot (or the rigger's Intelligence) + IPA ClearSight unless combat-related. */
+  static async #perception() {
+    const v = this.vehicle, who = SensorPanel.#perceiver(v);
+    if (!who) return warn("only a drone, or a rigger jacked into this vehicle, makes a Perception Test here");
+    const r = who.rigger, inCombat = !!game.combat?.started && game.combat.combatants.some(c => c.actorId === v.id || (r && c.actorId === r.id));
+    const res = await foundry.applications.api.DialogV2.prompt({ window: { title: `Perception Test — ${v.name}` },
+      content: `<p>${r ? `${esc(r.name)} perceives through the vehicle's sensors: Intelligence` : "The drone on its own: Pilot (Rigger 2 p.67)"};
+        IPA ClearSight adds its Rating${r ? ", up to the rigger's Intelligence" : ""}, never on a combat-related test (p.100).</p>
+        <div class="form-group"><label>Target number:</label><input type="number" name="tn" value="4" min="2" style="width:60px"></div>
+        <div class="form-group"><label><input type="checkbox" name="combat" ${inCombat ? "checked" : ""}> Combat-related</label></div>`,
+      ok: { label: "Roll", callback: (_e, b) => new foundry.applications.ux.FormDataExtended(b.form).object }, rejectClose: false }).catch(() => null);
+    if (!res) return;
+    // The rigger's own Perception dice while rigging (R2 p.17 improved datajack; CSH p.104 Enhanced Perception).
+    const extra = r ? (r.improvedDatajackDice?.() ?? 0) + (Number(r.system?.enhancedPerception) || 0) : 0;
+    const d = dronePerceptionDice({ sys: v.system, rigger: r ? { intelligence: r.system?.intelligence?.value } : null, combat: !!res.combat, extra });
+    // The vehicle's damage modifier (R2 p.28 "sensing vehicle damaged"): rollSuccessTest adds only the roller's wounds.
+    const dmg = Number(v.system.damageTnMod) || 0;
+    const tn = Math.max(2, (Number(res.tn) || 4) + dmg);
+    const dp = r ? { n: 0, label: "" } : await (await import("../learning-pool.mjs")).askDronePools(v, { scopedOk: game.user.isGM }) ?? { n: 0, label: "" };
+    return (r ?? v).rollSuccessTest(d.dice + dp.n, tn, {
+      label: `Perception Test through ${esc(v.name)}: ${d.note}${extra ? ` + ${extra} rigging Perception dice` : ""}${dmg ? `; +${dmg} TN vehicle damage` : ""}${dp.label}`,
+      sourceLabel: "Perception", tnContext: { kind: "perception", key: "perception", skillCategory: "attribute" }, ...(dp.flags ? { flags: dp.flags } : {}) });
+  }
   /** Reducing Footprint (R2 p.87; 6b.1): the rigger's Electronic Warfare Test (+ Task Pool) vs Footprint + 4 (+2 per attempt). */
   static async #footprint() {
     const v = this.vehicle, fp = footprintOf(v);

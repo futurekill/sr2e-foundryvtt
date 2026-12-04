@@ -18,6 +18,7 @@ import { applyModEffects, modProblems, vehicleCapacity, modCounts, modBaked } fr
 import { moneyQueue, adjustNuyen } from "./money.mjs";
 import { streetPrice } from "./rules/sr2e-rules.mjs";
 import { recomputeDesign } from "./vehicle-base.mjs";
+import { isDroneSystem } from "./rules/drone-rules.mjs";
 
 const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
 const CATEGORY_BY_SKILL = { bike: "bike", car: "car", hovercraft: "hovercraft", motorboat: "boat", sailboat: "boat", rotor: "rotor", winged: "fixedWing", vectorThrust: "vector" };
@@ -61,7 +62,7 @@ export function customizeContext(vehicle, catalog = [], { skipRequest = null, sk
   const sys = vehicle.system, d = sys.design ?? {};
   const r = d.version === 2 ? recomputeDesign(vehicle) : null;
   const category = d.category || CATEGORY_BY_SKILL[sys.skill] || (sys.vehicleType === "ground" ? "car" : sys.vehicleType === "watercraft" ? "boat" : "");
-  const traits = vehicleTraits({ category, drone: sys.vehicleType === "drone" || (d.traits ?? []).includes("drone"), transport: d.transport, traits: d.traits ?? [] });
+  const traits = vehicleTraits({ category, drone: isDroneSystem(sys, CONFIG.SR2E.vehicleDesignTables) || (d.traits ?? []).includes("drone"), transport: d.transport, traits: d.traits ?? [] });
   const items = vehicle.items.filter(i => i.type === "vehicle_mod" && i.id !== skipItem && deliveryOf(vehicle, i.id) !== "removed")
     .map(i => ({ ...i.system.toObject(), name: i.name, id: i.id, resolvedKey: resolveFamily(i, catalog) }));
   // Unknown, or known only by name/source while lacking the modKey the sheet's derivation reads: the GM fixes it first

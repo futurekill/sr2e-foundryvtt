@@ -1432,3 +1432,15 @@ Karma draw / contribute / burn / refresh / stray burn stamp, a draw racing a ref
 - [ ] GM offline: a player's Karma button warns that a GM must be connected and changes nothing.
 - [ ] Combat Pool refresh per action leaves spent Karma; deleting the combat returns it and refreshes the Team Karma
   Pool (the sheet shows "available / full").
+
+## Drone autosofts (0.181.0; docs/PLAN-autosofts.md) — `sr2e.r2-advanced` batch (+ Vitest test/drone-rules.test.mjs)
+Automated: derived ratings (removed, parts, damaged, non-drone), TAPS on the weapon roll and the area-effect attack, a
+robot's Threat once, the primary fired by its rigger.
+Manual (Rigger 2 ruleset, a GM and one player):
+- [ ] Workshop, drone chassis (also a rotor drone): TAPS 1–2 and ClearSight 1–3 are offered, 2,500 points per Rating, CF 0;
+      a car chassis refuses them ("drones only"); Rating 3 TAPS is refused.
+- [ ] Customize a drone: TAPS 2 costs 500,000¥, CF 1, Computer B/R TN 6, 72 hours; Rating 3 is refused.
+- [ ] A drone with TAPS 2 in the captain's chair spots for Indirect Fire: the test is the drone's, Pilot + 2, +2 TN.
+- [ ] Sensors → Perception Test: as the drone's owner (Pilot + ClearSight), as the rigger jacked in (Intelligence +
+      ClearSight up to Intelligence); "Combat-related" ticked → no ClearSight; a damaged drone adds its damage TN.
+- [ ] Chase: a captain-mode drone pursuer whose quarry hid shows "Relocate (drone)"; it rolls Pilot, as the drone.
