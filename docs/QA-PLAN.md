@@ -1443,6 +1443,7 @@ Manual (Rigger 2 ruleset, a GM and one player):
       a car chassis refuses them ("drones only"); Rating 3 TAPS is refused.
 - [ ] Customize a drone: TAPS 2 costs 500,000¥, CF 1, Computer B/R TN 6, 72 hours; Rating 3 is refused.
 - [ ] A drone with TAPS 2 in the captain's chair spots for Indirect Fire: the test is the drone's, Pilot + 2, +2 TN.
-- [ ] Sensors → Perception Test: as the drone's owner (Pilot + ClearSight), as the rigger jacked in (Intelligence +
+- [x] A drone on its own (no controller) spots for Indirect Fire: Pilot + TAPS, +2 TN, + its damage TN (R2 p.49). (2026-12-04)
+- [x] Sensors → Perception Test (checked 2026-12-04, 0.181.2): as the drone's owner (Pilot + ClearSight), as the rigger jacked in (Intelligence +
       ClearSight up to Intelligence); "Combat-related" ticked → no ClearSight; a damaged drone adds its damage TN.
 - [ ] Chase: a captain-mode drone pursuer whose quarry hid shows "Relocate (drone)"; it rolls Pilot, as the drone.

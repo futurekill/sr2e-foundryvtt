@@ -210,11 +210,13 @@ export async function promptIndirectFire(spotter, { targetToken = null } = {}) {
   if (base == null) return ui.notifications.warn("SR2E | The GM must set this target's Signature (Rigger 2 p.61).");
   const gun = droneDice ? droneDice.dice : skill?.system?.rating ?? 0;
   const t = indirectFireTest({ concentration: conc, gunnery: gun, sensor: picked.sensor, intelligence: picked.intelligence });
-  const tn = Math.max(2, base + (Number(res.vis) || 0) + t.tnMod);
+  // "The damage target modifier applies to all tests that involve the vehicle itself" (R2 p.49): its sensors spot.
+  const vDmg = spotter.type === "vehicle" ? Number(spotter.system.damageTnMod) || 0 : 0;
+  const tn = Math.max(2, base + (Number(res.vis) || 0) + t.tnMod + vDmg);
   const id = foundry.utils.randomID(16);
   const combat = game.combat;
   const result = await roller.rollSuccessTest(t.dice, tn, {
-    label: `Indirect Fire Test → ${target.name} (R2 p.60: ${conc != null ? "Indirect Fire Concentration" : droneDice ? `${droneDice.note} +2 TN` : "Gunnery +2 TN"}, +${t.dice - (conc ?? gun)} missile dice)`,
+    label: `Indirect Fire Test → ${target.name} (R2 p.60: ${conc != null ? "Indirect Fire Concentration" : droneDice ? `${droneDice.note} +2 TN` : "Gunnery +2 TN"}, +${t.dice - (conc ?? gun)} missile dice${vDmg ? `; +${vDmg} TN vehicle damage` : ""})`,
     sourceLabel: "Indirect Fire", tnContext: { kind: "indirectFire", key: "gunnery", skillCategory: "active" },
     flags: { sr2e: { indirectFire: { id, spotterUuid: spotter.uuid, targetUuid: target.uuid, targetTokenUuid: tok.document?.uuid ?? tok.uuid,
       route: eq.ok ? eq.route : "override", designatorItemId: eq.designator?.item.id ?? "", combatId: combat?.id ?? "", round: combat?.round ?? 0 } } } });
@@ -253,7 +255,8 @@ export async function areaEffectAttack(ae) {
   if (!band) return ui.notifications.warn("SR2E | Outside every range on the Area-Effect Target Numbers Table (Rigger 2 p.61): the GM's call.");
   // A drone: Pilot + TAPS (+ Threat), no Combat Pool (R2 p.67, p.100).
   const skill = droneDice ? droneDice.dice : gunner.items.find(i => i.type === "skill" && /gunnery/i.test(i.name))?.system?.rating ?? 0;
-  const r = await gunner.rollSuccessTest(skill, band.tn, { label: `Area-effect attack: ${band.band} range, TN ${band.tn} (R2 p.61${droneDice ? `; ${droneDice.note}` : ""})`, sourceLabel: "Gunnery",
+  const vDmg = picked.type === "vehicle" ? Number(picked.system.damageTnMod) || 0 : 0;   // R2 p.49
+  const r = await gunner.rollSuccessTest(skill, band.tn + vDmg, { label: `Area-effect attack: ${band.band} range, TN ${band.tn} (R2 p.61${droneDice ? `; ${droneDice.note}` : ""}${vDmg ? `; +${vDmg} TN vehicle damage` : ""})`, sourceLabel: "Gunnery",
     poolDice: !droneDice && Number(res.pool) ? { combat: Number(res.pool) } : undefined, tnContext: { kind: "attack", key: "gunnery", skillCategory: "active" } });
   if (!r) return;
   const sc = SCATTER[band.band];

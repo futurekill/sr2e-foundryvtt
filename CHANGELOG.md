@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.181.2 — 2026-12-04
+
+### Fixed
+- **A damaged vehicle's Indirect Fire and area-effect tests ignored its damage** (Rigger 2 p.49: the damage modifier
+  applies to all tests that involve the vehicle). The vehicle that spots, or the vehicle whose weapon fires an
+  area-effect attack, now adds its damage TN.
+
 ## 0.181.1 — 2026-12-04
 
 ### Fixed

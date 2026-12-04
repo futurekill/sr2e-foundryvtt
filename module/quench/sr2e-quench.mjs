@@ -21535,8 +21535,8 @@ function stubWorldSettings(keys) {
           await call("rcSubscribe", { deckUuid: deck.uuid, vehicleUuid: d.uuid, on: true });
           await call("rcAffiliate", { deckUuid: deck.uuid, vehicleUuid: d.uuid, on: true });
           await call("rcConnect", { deckUuid: deck.uuid, operatorUuid: pc.uuid });
-          const seen = [], orig = d.rollSuccessTest.bind(d);
-          const spy = () => { seen.length = 0; d.rollSuccessTest = (dice, tn, o) => { seen.push(dice); return orig(dice, tn, o); }; };
+          const seen = [], tns = [], orig = d.rollSuccessTest.bind(d);
+          const spy = () => { seen.length = 0; tns.length = 0; d.rollSuccessTest = (dice, tn, o) => { seen.push(dice); tns.push(tn); return orig(dice, tn, o); }; };
           spy();
           try { await gun._rollWeaponAttack({ gunner: d, range: "short", _engage: { key: "quench-auto-gun", token: null } }); } finally { d.rollSuccessTest = orig; }
           assert.equal(seen[0], 5, "captain's chair: the drone fires on Pilot 3 + TAPS 2");
@@ -21544,8 +21544,15 @@ function stubWorldSettings(keys) {
           const prompt = foundry.applications.api.DialogV2.prompt;
           foundry.applications.api.DialogV2.prompt = async () => ({ device: "laser", dist: 200, flux: 0, pool: 4 });
           spy();
-          try { await IND.areaEffectAttack({ gunnerUuid: d.uuid, device: "laser", distance: 200 }); }
-          finally { d.rollSuccessTest = orig; foundry.applications.api.DialogV2.prompt = prompt; }
+          try {
+            await IND.areaEffectAttack({ gunnerUuid: d.uuid, device: "laser", distance: 200 });
+            const tn0 = tns[0];
+            // R2 p.49: the damage modifier applies to every test involving the vehicle (3 boxes = Moderate, +2).
+            await d.update({ "system.conditionMonitor.value": 3 });
+            await IND.areaEffectAttack({ gunnerUuid: d.uuid, device: "laser", distance: 200 });
+            assert.equal(tns[1], tn0 + 2, "a damaged drone: + its damage TN");
+            await d.update({ "system.conditionMonitor.value": 0 });
+          } finally { d.rollSuccessTest = orig; foundry.applications.api.DialogV2.prompt = prompt; }
           assert.equal(seen[0], 5, "area effect: Pilot + TAPS");
           await d.update({ "system.design.traits": ["drone", "robot"], "system.threatRating": 2, "system.learningPool.dice": 0 });
           spy();
