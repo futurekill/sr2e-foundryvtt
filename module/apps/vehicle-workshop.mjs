@@ -331,7 +331,10 @@ export class VehicleWorkshop extends HandlebarsApplicationMixin(ApplicationV2) {
     return {
       ready: !!(ch && pp), chassisName: ch?.name, plantName: pp?.label,
       stats: [["Handling", h], ["Speed", speed], ["Accel", s.acceleration ?? "NA"], ["Body", s.body ?? "—"], ["Armor", s.armor ?? "—"],
-        ["Sig", s.signature == null ? "—" : r.mountSignature ? `${s.signature} (${s.signature + r.mountSignature} with missile mounts)` : s.signature], ["Autonav", s.autonav ?? "—"], ["Pilot", s.pilot ?? "—"], ["Sensor", s.sensor ?? "—"]].map(([k, v]) => ({ k, v })),
+        // External missile mounts change the saved vehicle's Signature (p.133): "design → on the vehicle", explained in a tooltip.
+        ["Sig", s.signature == null ? "—" : r.mountSignature ? `${s.signature} → ${s.signature + r.mountSignature}` : s.signature,
+          r.mountSignature ? `With its external missile/rocket mounts the vehicle's Signature is ${s.signature + r.mountSignature} (Rigger 2 p.133)` : ""],
+        ["Autonav", s.autonav ?? "—"], ["Pilot", s.pilot ?? "—"], ["Sensor", s.sensor ?? "—"]].map(([k, v, title = ""]) => ({ k, v, title })),
       seating: `${s.seating ?? ""}${s.seatingExtra ? ` +${s.seatingExtra}` : ""}`, entry: s.entryPoints, lt: s.ltProfile, setup: s.setupTime,
       economy: s.economy == null ? "NA" : `${Math.round(s.economy * 1000) / 1000} ${s.economyUnit}`, fuel: s.fuelSize == null ? "NA" : `${s.fuelType} ${s.fuelSize} ${s.fuelUnit}`,
       cf: b ? { used: b.cfUsed, total: b.cargo, free: b.modCfFree, pct: bar(b.cfUsed, b.cargo), over: b.modCfFree < 0, restricted: b.restrictedCf } : null,

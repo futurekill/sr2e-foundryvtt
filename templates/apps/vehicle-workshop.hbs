@@ -284,7 +284,7 @@
 
     <aside class="ws-summary" aria-label="Live summary">
       {{#if summary.ready}}
-      <div class="ws-stats">{{#each summary.stats}}<div><span>{{k}}</span><strong>{{v}}</strong></div>{{/each}}</div>
+      <div class="ws-stats">{{#each summary.stats}}<div{{#if title}} title="{{title}}"{{/if}}><span>{{k}}</span><strong>{{v}}</strong></div>{{/each}}</div>
       <div class="ws-budget {{#if summary.cf.over}}over{{/if}}" title="Cargo Factor taken by options and modifications (p.115){{#if summary.cf.restricted}}; living amenities leave {{summary.cf.restricted}} CF usable for gear{{/if}}">
         <span>Cargo {{summary.cf.used}} / {{summary.cf.total}} CF</span><div class="ws-bar"><div style="width:{{summary.cf.pct}}%"></div></div></div>
       <div class="ws-budget {{#if summary.load.over}}over{{/if}}" title="Load taken by options and modifications (p.115)">

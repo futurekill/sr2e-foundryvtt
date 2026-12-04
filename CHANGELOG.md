@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.180.1 — 2026-12-03
+
+### Fixed
+- **The Workshop's Signature tile** with external missile mounts now reads "1 → 0" (a tooltip explains it), not a long
+  line that wrapped in the small box.
+
 ## 0.180.0 — 2026-12-03
 
 ### Added
