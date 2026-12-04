@@ -4370,7 +4370,12 @@ const SHARED_ACTIONS = {
     if (!weapon) return;
     const net = (await import("../rc-net.mjs")).networkGunner(vehicle);
     if (net?.refused) return ui.notifications.warn(net.refused);
-    const actor = net?.gunner ?? this.document;
+    // A linked vehicle is one the character MAY use; only a controller fires with their own Gunnery. A drone nobody
+    // controls fires on its own Pilot + TAPS (R2 p.67, p.100; code review autosofts c2 #2).
+    const { controllerOf } = await import("../vehicle-play.mjs");
+    const { isDroneSystem } = await import("../rules/drone-rules.mjs");
+    const autonomous = !net && !controllerOf(vehicle) && isDroneSystem(vehicle.system, CONFIG.SR2E.vehicleDesignTables);
+    const actor = net?.gunner ?? (autonomous ? vehicle : this.document);
 
     // Gunnery, defaulting via the Skill Web (SR2E p.69) untrained — shared with
     // actor-sheet.onFireVehicleWeapon so the two handlers can't diverge.

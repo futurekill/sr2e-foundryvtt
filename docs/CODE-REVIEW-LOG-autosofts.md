@@ -12,3 +12,11 @@ linked-vehicle button (sheet-actions rollVehicleWeapon) is kept: a vehicle linke
 so they fire with their own Gunnery (direct control, no TAPS — p.100). (2) Accepted, scheduled for the release step
 (both pins + sync + Workshop test), as the plan orders. (3) Fixed: selected riggers first. (4) Fixed: owner, network
 operator's owner or GM only.
+
+## Round 2 — Codex (gpt-6-sol medium, fix-only)
+REVISE, 2 findings: (1) the new autonomous vehicle-sheet path lets an observer fire an unowned drone; (2) the
+character-sheet reasoning is wrong: linkedVehicles means "may use", controlledVehicles records control.
+
+### Claude's response
+Both accepted. (1) The autonomous path needs the drone's owner or the GM. (2) The character-sheet button resolves the
+network gunner, then a drone nobody controls fires itself (Pilot + TAPS), else the character as before.
