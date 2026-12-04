@@ -3896,6 +3896,21 @@ function stubWorldSettings(keys) {
         assert.equal(n.system.cym, undefined, "NPCs untouched");
       });
 
+      it("Lost in the Details: TN 5 / IMS 5; a rigger under the Rigger 2 ruleset TN 4 / IMS 2 (R2 p.18), shown on the sheet", async () => {
+        const a = await cyborg("Quench CYM Rigger", -0.75);
+        assert.deepEqual(a.system.cym.lost, { tn: 5, ims: 5 });
+        await a.createEmbeddedDocuments("Item", [ware("VCR", null, { isVcr: true, rating: 1 })]);
+        assert.deepEqual(twice(a).system.cym.lost, { tn: 5, ims: 5 }, "core ruleset: no change");
+        const g = game.settings.get;
+        game.settings.get = function (ns, k) { return ns === "sr2e" && k === "vehicleRuleset" ? "rigger2" : g.call(this, ns, k); };
+        try {
+          assert.deepEqual(twice(a).system.cym.lost, { tn: 4, ims: 2 });
+          await a.sheet.render({ force: true });
+          assert.include(a.sheet.element.textContent, "Perception TN 4+, IMS after 2 failed Willpower Tests (rigger, Rigger 2 p.18)");
+          await a.sheet.close();
+        } finally { game.settings.get = g; }
+      });
+
       it("propose → doctor's test → apply: implant + IMS + auto-med with deterministic ids, charged once; Resume doesn't double", async () => {
         const a = await mk({ name: "Quench CYM Op", type: "character", system: { nuyen: 500000 } });
         await a.createEmbeddedDocuments("Item", [ware("Old", null, { essenceCost: 5.5 })]);

@@ -14,7 +14,7 @@
     {{#if cym.active}}
       <div>Essence {{formatEssence cym.signed}}{{#if cym.suspended}}: <strong>Essence ≥ 0, schedules suspended</strong>{{/if}}{{#if cym.willpowerBefore}} · Willpower before cybermancy {{cym.willpowerBefore}}{{/if}}</div>
       {{#if cym.neg}}<div>Magic against them +{{cym.magic}} TN; Charisma and social skills +{{cym.social}} (not when intimidating); surprise Reaction +{{cym.perPoint}}; Perception +{{cym.perceptionTN}}
-        (deliberate search: Willpower vs {{cym.searchTN}}, each success −1); Lost in the Details on a Perception TN 5+ (pp.80–83).
+        (deliberate search: Willpower vs {{cym.searchTN}}, each success −1); Lost in the Details on a Perception TN {{cym.lost.tn}}+, IMS after {{cym.lost.ims}} failed Willpower Tests{{#if (eq cym.lost.tn 4)}} (rigger, Rigger 2 p.18){{/if}} (pp.80–83).
         Constant astral presence. Karma at half rate; no Essence buy-back.</div>{{/if}}
       <div{{#if cym.overflowWarn}} class="sr2e-limb-warn"{{/if}}>Better Off Dead: overflow limit {{cym.overflowMax}} (p.80).</div>
       {{#if cym.refillDue}}<div class="sr2e-limb-warn">Medication refill #{{cym.refillDue.n}} due (15,000¥):

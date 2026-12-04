@@ -23,7 +23,7 @@ import { npcDerived, npcThreat } from "../rules/npc-rules.mjs";
 import { claimId } from "../rules/claim-rules.mjs";
 import { programmingState } from "../programming.mjs";
 import { foldDeck, programKey, liveOpen, restoreState } from "../rules/vr2ic-rules.mjs";
-import { foldCym, cymWillpower, band, cymSocial, magicSurcharge, perPoint, overflowMax } from "../rules/cym-rules.mjs";
+import { foldCym, cymWillpower, band, cymSocial, magicSurcharge, perPoint, overflowMax, lostInDetails } from "../rules/cym-rules.mjs";
 import { isReflexEnhancer, socialModifiers, wareRule, physicalLimbs, sourcesOf, fullCyberlimbs, muscleFactor, pumpEfficiency, cyberPositions, MUSCLE } from "../rules/ware-rules.mjs";
 import { isVR2, variableLTGOn, multipleImprovementsOn } from "../vr2-mode.mjs";
 import { frameAttrLosses, coreDinabLeft, skCondition } from "../rules/vr2-frames.mjs";
@@ -510,6 +510,8 @@ export class CharacterData extends SR2EDataModel {
     const rigger2 = isRigger2();
     this.vcrSwitchable = rigger2 && !!mods.vcrTrigger;
     if (this.vcrSwitchable && this.vcrOff) this.vehicleControlRig = 0;
+    // Rigger 2 p.18: a rigger (any VCR, switched off or not) gets lost in the details sooner.
+    if (this.cym) this.cym.lost = lostInDetails(rigger2 && (mods.vcrLevel > 0 || (this.parent?._source?.system?.vehicleControlRig ?? 0) > 0));
     // Move-by-wire works against the rig (p.18): a working implant's level, else 0.
     this.rigMbw = rigger2 && this.mbw.working ? this.mbw.level : 0;
     this.tacticalComputer = mods.tacComputer;

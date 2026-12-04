@@ -38,6 +38,10 @@ export const cymMagicTN = (actor) => actor?.system?.cym?.magic ?? 0;
 /** A character's OWN raw test (no rollSuccessTest): CDS's +3 to all other tests (p.83). */
 export const characterTN = (actor, tn) => tn + (actor?.system?.cym?.cds ? 3 : 0);
 /** Better Off Dead (p.80): the Physical Damage Overflow (Body + 10) halved, rounded up. */
+/** Lost in the Details (Cybertechnology p.82): all successes at Perception TN 5+, IMS after 5 failed Willpower Tests;
+ *  a rigger zombie at TN 4+ and after 2 failures (Rigger 2 p.18). */
+export const lostInDetails = (rigger) => rigger ? { tn: 4, ims: 2 } : { tn: 5, ims: 5 };
+
 export const overflowMax = (body) => Math.ceil(((Number(body) || 0) + 10) / 2);
 /** Cancer (p.84): 2D6 (+ the GM's bonuses) LESS than 2 × |intended Essence|. */
 export const cancerDevelops = (roll, bonus, intendedNeg) => roll + (bonus || 0) < 2 * intendedNeg;

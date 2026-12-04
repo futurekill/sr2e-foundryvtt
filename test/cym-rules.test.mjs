@@ -1,7 +1,7 @@
 // Cybermancy (docs/archive/plans/PLAN-cybertechnology-phase6.md; Cybertechnology pp.78–84).
 import { describe, it, expect } from "vitest";
 import { band, survivalTN, cdsBand, cymWillpower, cymSocial, magicSurcharge, overflowMax, cancerDevelops,
-         cdsTreatTN, cdsRecoveryDays, foldCym, DAY_S } from "../module/rules/cym-rules.mjs";
+         cdsTreatTN, cdsRecoveryDays, foldCym, DAY_S, lostInDetails } from "../module/rules/cym-rules.mjs";
 import { MONTH_S } from "../module/rules/mbw-rules.mjs";
 
 describe("bands and tables (pp.79, 83)", () => {
@@ -41,6 +41,10 @@ describe("social, magic, overflow, cancer, CDS treatment", () => {
     expect([cancerDevelops(5, 0, 3), cancerDevelops(6, 0, 3), cancerDevelops(5, 1, 3)]).toEqual([true, false, false]);
     expect([cdsTreatTN(0), cdsTreatTN(3), cdsTreatTN(9)]).toEqual([8, 5, 2]);
     expect([cdsRecoveryDays(2), cdsRecoveryDays(9)]).toEqual([5, 0]);
+  });
+  it("Lost in the Details: TN 5+ / IMS after 5 (Cybertech p.82); a rigger TN 4+ / after 2 (Rigger 2 p.18)", () => {
+    expect(lostInDetails(false)).toEqual({ tn: 5, ims: 5 });
+    expect(lostInDetails(true)).toEqual({ tn: 4, ims: 2 });
   });
 });
 

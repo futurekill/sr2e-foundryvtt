@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.181.1 — 2026-12-04
+
+### Fixed
+- **Rigger zombies** (Rigger 2 p.18): under the Rigger 2 vehicle ruleset, a cybermantic character with a vehicle
+  control rig now sees Lost in the Details at Perception TN 4+ and the IMS after 2 failed Willpower Tests (not TN 5+
+  and 5 failures). The Cybermancy panel also shows the IMS count now.
+
 ## 0.181.0 — 2026-12-04
 
 ### Added

@@ -849,6 +849,8 @@ Automated: `test/cym-rules.test.mjs` and Quench `sr2e.cybermancy`.
       drops once. Failure → Confirm death; the sheet says "Dead (cybermancy)"; Revive undoes it.
 - [ ] The header shows the negative Essence; the gear tab's Cybermancy panel lists the
       consequences and the next refill and CDS test.
+- [ ] Lost in the Details reads "TN 5+, IMS after 5"; with the Rigger 2 vehicle ruleset and a VCR installed it reads
+      "TN 4+, IMS after 2 (rigger, Rigger 2 p.18)".
 - [ ] Advance the clock 10 days: ONE refill notice; the panel lists it even after the card is deleted.
 - [ ] A Charisma-linked roll dialog shows "Cybermancy +N; intentionally intimidating (none)".
 - [ ] Heal a character in overflow: a Better Off Dead card appears; roll, spend Karma, Finalize.
