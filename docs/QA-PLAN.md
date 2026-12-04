@@ -1439,9 +1439,10 @@ Karma draw / contribute / burn / refresh / stray burn stamp, a draw racing a ref
 Automated: derived ratings (removed, parts, damaged, non-drone), TAPS on the weapon roll and the area-effect attack (and
 the vehicle's damage TN), a robot's Threat once, the primary fired by its rigger, a drone's own Relocate.
 Manual (Rigger 2 ruleset, a GM and one player):
-- [ ] Workshop, drone chassis (also a rotor drone): TAPS 1–2 and ClearSight 1–3 are offered, 2,500 points per Rating, CF 0;
-      a car chassis refuses them ("drones only"); Rating 3 TAPS is refused.
-- [ ] Customize a drone: TAPS 2 costs 500,000¥, CF 1, Computer B/R TN 6, 72 hours; Rating 3 is refused.
+- [x] Workshop, drone chassis (also a rotor drone): TAPS 1–2 and ClearSight 1–3 are offered, 2,500 points per Rating, CF 0;
+      a car chassis refuses them ("drones only"); Rating 3 TAPS is refused. (Checked 2026-12-04 on Small Crawler / Subcompact;
+      the rotor-drone case is the same `isDroneSystem` path, unit-tested.)
+- [x] Customize a drone: TAPS 2 costs 500,000¥, CF 1, Computer B/R TN 6, 72 hours; Rating 3 is refused.
 - [ ] A drone with TAPS 2 in the captain's chair spots for Indirect Fire: the test is the drone's, Pilot + 2, +2 TN.
 - [x] A drone on its own (no controller) spots for Indirect Fire: Pilot + TAPS, +2 TN, + its damage TN (R2 p.49). (2026-12-04)
 - [x] Sensors → Perception Test (checked 2026-12-04, 0.181.2): as the drone's owner (Pilot + ClearSight), as the rigger jacked in (Intelligence +
