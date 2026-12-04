@@ -131,7 +131,7 @@ import { isDroneSystem, autosoftRatings, droneGunneryDice, dronePerceptionDice }
 import { modProblems, modDesignDP } from "../module/rules/vehicle-design.mjs";
 import { customizationQuote } from "../module/rules/vehicle-custom.mjs";
 import { readFileSync, readdirSync, existsSync } from "node:fs";
-describe("Autosofts (Rigger 2 p.99–100; docs/PLAN-autosofts.md)", () => {
+describe("Autosofts (Rigger 2 p.99–100; docs/archive/plans/PLAN-autosofts.md)", () => {
   const mod = (key, rating, extra = {}) => ({ id: extra.id ?? `${key}${rating}`, type: "vehicle_mod", system: { modKey: key, rating, custom: { state: extra.state ?? "" } } });
   it("a drone is its type, or a designed chassis with the drone trait (rotor/vector drones)", () => {
     expect(isDroneSystem({ vehicleType: "drone" })).toBe(true);

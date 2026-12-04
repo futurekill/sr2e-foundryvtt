@@ -98,7 +98,7 @@ export class SensorPanel extends HandlebarsApplicationMixin(ApplicationV2) {
   static #test() { return promptSensorTest(this.vehicle); }
 
   /**
-   * Who makes a Perception Test through this vehicle (R2 p.67, p.100; docs/PLAN-autosofts.md step 6): the user's
+   * Who makes a Perception Test through this vehicle (R2 p.67, p.100; docs/archive/plans/PLAN-autosofts.md step 6): the user's
    * character rigged into it, else the drone itself (its owner, its network operator's owner, or the GM). Null = none.
    */
   static #perceiver(v) {

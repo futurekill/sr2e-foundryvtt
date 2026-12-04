@@ -21501,7 +21501,7 @@ function stubWorldSettings(keys) {
         });
       });
 
-      describe("Autosofts (R2 p.99–100; docs/PLAN-autosofts.md)", function () {
+      describe("Autosofts (R2 p.99–100; docs/archive/plans/PLAN-autosofts.md)", function () {
         it("TAPS adds to the drone's own Gunnery (weapon and area effect), once with a robot's Threat; removed or wrecked counts for nothing; ClearSight is derived", async function () {
           this.timeout(30000);
           const RCN = await import("../rc-net.mjs");

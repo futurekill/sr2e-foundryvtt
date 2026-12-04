@@ -1,5 +1,5 @@
 # Code Review Log: drone autosofts
-Plan: docs/PLAN-autosofts.md. System commit 1a220906 (branch feat/autosofts); Rigger 2 commit 1add93b.
+Plan: docs/archive/plans/PLAN-autosofts.md. System commit 1a220906 (branch feat/autosofts); Rigger 2 commit 1add93b.
 
 ## Round 1 — Codex (gpt-6-sol high)
 REVISE, 4 findings: (1) the vehicle-sheet weapon button never picks an autonomous drone off-network; (2) chargen pins not
@@ -24,3 +24,6 @@ network gunner, then a drone nobody controls fires itself (Pilot + TAPS), else t
 ## Round 3 — Codex (gpt-6-sol medium, fix-only)
 REVISE, 2 findings: an observer (vehicle sheet) and a linked character (character sheet) can still fire an unowned,
 uncontrolled drone. Accepted: both paths refuse the shot unless the user owns the drone or is the GM.
+
+## Round 4 — Codex (gpt-6-sol medium, fix-only)
+VERDICT: APPROVED.

@@ -18,7 +18,7 @@ import { areaEffect, scatter, SCATTER, indirectFireTest } from "./rules/vehicle-
 import { droneGunneryDice, isDroneSystem } from "./rules/drone-rules.mjs";
 
 /**
- * Who makes a vehicle's Gunnery Test (R2 p.65, p.67; docs/PLAN-autosofts.md step 4): the network dispatch first
+ * Who makes a vehicle's Gunnery Test (R2 p.65, p.67; docs/archive/plans/PLAN-autosofts.md step 4): the network dispatch first
  * (a primary → its operator; a captain-mode or secondary drone → the drone), then the controller, else a drone with
  * no controller fires on its own. `{ roller }`, `{ refused }` or `{ roller: null }`.
  */

@@ -178,7 +178,7 @@ export function ccssPerceptionTn(event, { tamperSuccesses = 0, onAlert = false }
   return Math.max(2, base - (onAlert ? 2 : 0));
 }
 
-/* ── Autosofts (R2 p.99–100; docs/PLAN-autosofts.md) ──────────────────────────────────────────────────────────── */
+/* ── Autosofts (R2 p.99–100; docs/archive/plans/PLAN-autosofts.md) ──────────────────────────────────────────────────────────── */
 
 /** The two autosofts' modKeys → the task they help with. */
 export const AUTOSOFT_KEYS = Object.freeze({ "autosoft-taps": "gunnery", "autosoft-clearsight": "perception" });

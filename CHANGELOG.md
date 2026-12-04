@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.181.0 — 2026-12-04
 
 ### Added
 - **Drone autosofts** (Rigger 2 p.99–100; needs Rigger 2 module 0.14.0). TAPS Sharpshooter adds its Rating to a

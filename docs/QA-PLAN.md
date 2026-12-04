@@ -1433,7 +1433,7 @@ Karma draw / contribute / burn / refresh / stray burn stamp, a draw racing a ref
 - [ ] Combat Pool refresh per action leaves spent Karma; deleting the combat returns it and refreshes the Team Karma
   Pool (the sheet shows "available / full").
 
-## Drone autosofts (0.181.0; docs/PLAN-autosofts.md) — `sr2e.r2-advanced` batch (+ Vitest test/drone-rules.test.mjs)
+## Drone autosofts (0.181.0; docs/archive/plans/PLAN-autosofts.md) — `sr2e.r2-advanced` batch (+ Vitest test/drone-rules.test.mjs)
 Automated: derived ratings (removed, parts, damaged, non-drone), TAPS on the weapon roll and the area-effect attack, a
 robot's Threat once, the primary fired by its rigger.
 Manual (Rigger 2 ruleset, a GM and one player):

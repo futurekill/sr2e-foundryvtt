@@ -283,7 +283,7 @@ async function begin({ combatId, round, eid, kind, actorUuid = null, target = nu
     // A rail vehicle runs on fixed rails (R2 p.36; 5c review #7): it can only change speed.
     if (["position", "hide", "ram"].includes(kind) && fromUuidSync(e.uuid)?.getFlag("sr2e", "rail")) throw new Error("it runs on rails: it can only speed up or slow down (Rigger 2 p.36)");
     const actor = kind === "relocate" ? actorUuid : actingActorOf(e);
-    // A pilot-only drone searches for itself, on its Pilot (R2 p.67; docs/PLAN-autosofts.md step 5).
+    // A pilot-only drone searches for itself, on its Pilot (R2 p.67; docs/archive/plans/PLAN-autosofts.md step 5).
     const droneSpot = kind === "relocate" && actor === e.uuid && pilotOnly(e);
     if (kind === "relocate" && !droneSpot && !(e.driver === actor || (e.aboard ?? []).includes(actor))) throw new Error("the spotter must be aboard the pursuing vehicle");
     if (!owns(user, actor) && !(droneSpot && owns(user, operatorOf(e)))) throw new Error(`${user?.name} may not act for that character`);
