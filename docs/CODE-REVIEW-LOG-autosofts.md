@@ -20,3 +20,7 @@ character-sheet reasoning is wrong: linkedVehicles means "may use", controlledVe
 ### Claude's response
 Both accepted. (1) The autonomous path needs the drone's owner or the GM. (2) The character-sheet button resolves the
 network gunner, then a drone nobody controls fires itself (Pilot + TAPS), else the character as before.
+
+## Round 3 — Codex (gpt-6-sol medium, fix-only)
+REVISE, 2 findings: an observer (vehicle sheet) and a linked character (character sheet) can still fire an unowned,
+uncontrolled drone. Accepted: both paths refuse the shot unless the user owns the drone or is the GM.

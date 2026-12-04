@@ -4375,6 +4375,7 @@ const SHARED_ACTIONS = {
     const { controllerOf } = await import("../vehicle-play.mjs");
     const { isDroneSystem } = await import("../rules/drone-rules.mjs");
     const autonomous = !net && !controllerOf(vehicle) && isDroneSystem(vehicle.system, CONFIG.SR2E.vehicleDesignTables);
+    if (autonomous && !game.user.isGM && !vehicle.isOwner) return ui.notifications.warn(`${vehicle.name} fires on its own: only its owner or the GM rolls it (Rigger 2 p.67).`);
     const actor = net?.gunner ?? (autonomous ? vehicle : this.document);
 
     // Gunnery, defaulting via the Skill Web (SR2E p.69) untrained — shared with

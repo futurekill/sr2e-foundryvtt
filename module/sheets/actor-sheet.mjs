@@ -2069,9 +2069,10 @@ async function onFireVehicleWeapon(event, target) {
   const net = (await import("../rc-net.mjs")).networkGunner(vehicle);
   if (net?.refused) return ui.notifications?.warn(net.refused);
   // A drone with no controller fires on its own Pilot + TAPS (R2 p.67, p.100; code review autosofts c1 #1).
-  // Only its owner or the GM fires it (code review c2 #1).
+  // Only its owner or the GM fires it; nobody else may man it (code review c2 #1, c3 #1).
   const autonomous = !net && isDroneSystem(vehicle.system, CONFIG.SR2E.vehicleDesignTables)
-    && !(await import("../vehicle-play.mjs")).controllerOf(vehicle) && (game.user.isGM || vehicle.isOwner);
+    && !(await import("../vehicle-play.mjs")).controllerOf(vehicle);
+  if (autonomous && !game.user.isGM && !vehicle.isOwner) return ui.notifications?.warn(`${vehicle.name} fires on its own: only its owner or the GM rolls it (Rigger 2 p.67).`);
   const gunner = net?.gunner ?? (autonomous ? vehicle : controlled ?? game.user?.character ?? null);
   if (!gunner) {
     ui.notifications?.warn(game.i18n.localize("SR2E.Vehicle.NoGunner"));
