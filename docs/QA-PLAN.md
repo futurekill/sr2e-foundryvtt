@@ -1436,8 +1436,8 @@ Karma draw / contribute / burn / refresh / stray burn stamp, a draw racing a ref
   Pool (the sheet shows "available / full").
 
 ## Drone autosofts (0.181.0; docs/archive/plans/PLAN-autosofts.md) — `sr2e.r2-advanced` batch (+ Vitest test/drone-rules.test.mjs)
-Automated: derived ratings (removed, parts, damaged, non-drone), TAPS on the weapon roll and the area-effect attack, a
-robot's Threat once, the primary fired by its rigger.
+Automated: derived ratings (removed, parts, damaged, non-drone), TAPS on the weapon roll and the area-effect attack (and
+the vehicle's damage TN), a robot's Threat once, the primary fired by its rigger, a drone's own Relocate.
 Manual (Rigger 2 ruleset, a GM and one player):
 - [ ] Workshop, drone chassis (also a rotor drone): TAPS 1–2 and ClearSight 1–3 are offered, 2,500 points per Rating, CF 0;
       a car chassis refuses them ("drones only"); Rating 3 TAPS is refused.
@@ -1446,4 +1446,5 @@ Manual (Rigger 2 ruleset, a GM and one player):
 - [x] A drone on its own (no controller) spots for Indirect Fire: Pilot + TAPS, +2 TN, + its damage TN (R2 p.49). (2026-12-04)
 - [x] Sensors → Perception Test (checked 2026-12-04, 0.181.2): as the drone's owner (Pilot + ClearSight), as the rigger jacked in (Intelligence +
       ClearSight up to Intelligence); "Combat-related" ticked → no ClearSight; a damaged drone adds its damage TN.
-- [ ] Chase: a captain-mode drone pursuer whose quarry hid shows "Relocate (drone)"; it rolls Pilot, as the drone.
+- [x] Chase: a captain-mode drone pursuer whose quarry hid shows "Relocate (drone)"; it rolls Pilot, as the drone.
+      (Automated 2026-12-04: Quench `sr2e.r2-advanced` "a captain-mode drone pursuer relocates…".)

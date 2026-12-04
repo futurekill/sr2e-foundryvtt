@@ -21310,6 +21310,45 @@ function stubWorldSettings(keys) {
           await call("rcDisconnect", { deckUuid: deck.uuid });
           assert.equal(CS.actingActorOf(entry()), null, "disconnected: nobody acts for it");
         });
+        it("a captain-mode drone pursuer relocates a hidden quarry on its own Pilot, never ClearSight (R2 p.67, p.100); the panel offers it", async function () {
+          this.timeout(30000);
+          const { ChasePanel } = await import("../apps/chase-panel.mjs");
+          const pc = await Actor.create({ name: "Quench Spot Rigger", type: "character", system: { rigging: true, vehicleControlRig: 1 } }); made.push(pc);
+          const [deck] = await pc.createEmbeddedDocuments("Item", [{ name: "Quench Spot Deck", type: "gear", system: { rating: 1 }, flags: { sr2e: { rule: "rc-deck" } } }]);
+          const d = await mk("Quench Spot Drone", { vehicleType: "drone", pilot: 3, handling: 4, speed: 100, acceleration: 10 });
+          await d.createEmbeddedDocuments("Item", [{ name: "IPA ClearSight Autosoft", type: "vehicle_mod", system: { modType: "electronics", modKey: "autosoft-clearsight", rating: 2 } }]);
+          const drv = await Actor.create({ name: "Quench Spot Driver", type: "npc", system: { professionalRating: 2 }, items: [{ name: "Car", type: "skill", system: { rating: 4 } }] }); made.push(drv);
+          const car = await mk("Quench Spot Car", { handling: 4, speed: 120, acceleration: 10, body: 3, signature: 3 });
+          await pc.update({ "system.linkedVehicles": [d.uuid] });
+          await call("rcSubscribe", { deckUuid: deck.uuid, vehicleUuid: d.uuid, on: true });
+          await call("rcAffiliate", { deckUuid: deck.uuid, vehicleUuid: d.uuid, on: true });
+          await call("rcConnect", { deckUuid: deck.uuid, operatorUuid: pc.uuid });
+          const combat = await Combat.create({ scene: null, active: false }); combats.push(combat);
+          await combat.createEmbeddedDocuments("Combatant", [{ actorId: pc.id }, { actorId: drv.id }]);
+          await call("chaseSetup", { combatId: combat.id });
+          const P = (await call("chaseAddEntry", { combatId: combat.id, uuid: d.uuid, speed: 50 })).eid;
+          const Q = (await call("chaseAddEntry", { combatId: combat.id, uuid: car.uuid, driver: drv.uuid, speed: 50 })).eid;
+          const pid = await call("chasePair", { combatId: combat.id, pursuer: P, quarry: Q, distance: 100 });
+          await combat.startCombat();
+          for (const eid of [P, Q]) {
+            const { aid, inputs } = await call("chaseDPStart", { combatId: combat.id, round: combat.round, eid });
+            await call("chaseArm", { combatId: combat.id, aid });
+            const roll = await new Roll(`{${Array(Math.max(1, inputs.skill + (inputs.pr ?? 0))).fill("1d6x6").join(",")}}kh`).evaluate();
+            const msg = await roll.toMessage({ flags: { sr2e: { chaseAction: { combatId: combat.id, aid } } } });
+            await call("chaseResolve", { combatId: combat.id, aid, messageId: msg.id });
+          }
+          // The quarry hid (the hide roll itself is covered in sr2e.vehicle-chase): contact broken with 2 successes.
+          await combat.setFlag("sr2e", "chase", { pairs: { [pid]: { contact: { successes: 2 } } } });
+          const ctx = await new ChasePanel(combat)._prepareContext({});
+          assert.include(ctx.pairs.find(x => x.pid === pid).spotters.map(x => x.uuid), d.uuid, "the panel offers the drone as spotter");
+          const { aid, inputs } = await call("chaseBegin", { combatId: combat.id, round: combat.round, eid: P, kind: "relocate", target: pid, actorUuid: d.uuid });
+          assert.equal(inputs.dice, 3, "Pilot 3; ClearSight 2 never counts on a combat test");
+          assert.equal(combat.getFlag("sr2e", "chase").actions[aid].actor, d.uuid, "the drone itself rolls");
+          await call("chaseArm", { combatId: combat.id, aid });
+          const r = await d.rollSuccessTest(inputs.dice, inputs.tn, { flags: { sr2e: { chaseAction: { combatId: combat.id, aid } } } });
+          const out = await call("chaseResolve", { combatId: combat.id, aid, messageId: r.testMessageId });
+          assert.equal(out.state, "done");
+        });
       });
 
       describe("Rigger dump shock (Part 5a.6, R2 p.64)", function () {
