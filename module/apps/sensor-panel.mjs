@@ -102,8 +102,10 @@ export class SensorPanel extends HandlebarsApplicationMixin(ApplicationV2) {
    * character rigged into it, else the drone itself (its owner, its network operator's owner, or the GM). Null = none.
    */
   static #perceiver(v) {
-    const me = game.user.character ?? canvas?.tokens?.controlled?.map(t => t.actor).find(a => a?.type === "character" || a?.type === "npc");
-    if (me && riggedInto(me, v)) return { rigger: me };
+    // A selected rigger first, then the assigned character (code review c1 #3).
+    const cands = [...(canvas?.tokens?.controlled ?? []).map(t => t.actor).filter(a => a?.type === "character" || a?.type === "npc"), game.user.character];
+    const me = cands.find(a => a && riggedInto(a, v));
+    if (me) return { rigger: me };
     if (!isDroneSystem(v.system, CONFIG.SR2E.vehicleDesignTables)) return null;
     return game.user.isGM || v.isOwner || !!networkControllerOf(v)?.isOwner ? { rigger: null } : null;
   }

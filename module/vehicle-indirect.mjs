@@ -185,6 +185,9 @@ export async function promptIndirectFire(spotter, { targetToken = null } = {}) {
   if (pick.refused) return ui.notifications.warn(`SR2E | ${pick.refused}`);
   const roller = pick.roller;
   if (!roller) return ui.notifications.warn(`SR2E | ${spotter.name} has no controller to make the Indirect Fire Test.`);
+  // A drone rolling for itself: its owner, its network operator's owner or the GM (code review c1 #4).
+  if (roller.type === "vehicle" && !game.user.isGM && !roller.isOwner && !(await import("./rc-net.mjs")).networkControllerOf(roller)?.isOwner)
+    return ui.notifications.warn(`SR2E | Only ${roller.name}'s owner, its rigger or the GM makes its Indirect Fire Test.`);
   // A drone rolling for itself: Pilot + TAPS (+ a robot's Threat), no concentration (R2 p.67, p.100).
   const droneDice = roller.type === "vehicle" ? droneGunneryDice(roller.system) : null;
   const skill = droneDice ? null : roller.items.find(i => i.type === "skill" && /gunnery/i.test(i.name));

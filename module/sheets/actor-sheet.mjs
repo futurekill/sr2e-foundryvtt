@@ -1,5 +1,5 @@
 import { isRigger2 } from "../vehicle-mode.mjs";
-import { RC_ITEM_SOURCES } from "../rules/drone-rules.mjs";
+import { RC_ITEM_SOURCES, isDroneSystem } from "../rules/drone-rules.mjs";
 import { classOf } from "../chase.mjs";
 import { VEHICLE_POINTS, R2_CLASS_LABELS } from "../rules/vehicle-combat-rules.mjs";
 import { shiftView } from "../shapeshift.mjs";
@@ -2068,7 +2068,10 @@ async function onFireVehicleWeapon(event, target) {
   // A network drone (Rigger 2 p.65): the operator fires its primary; any other drone fires on its own Pilot.
   const net = (await import("../rc-net.mjs")).networkGunner(vehicle);
   if (net?.refused) return ui.notifications?.warn(net.refused);
-  const gunner = net?.gunner ?? controlled ?? game.user?.character ?? null;
+  // A drone with no controller fires on its own Pilot + TAPS (R2 p.67, p.100; code review autosofts c1 #1).
+  const autonomous = !net && isDroneSystem(vehicle.system, CONFIG.SR2E.vehicleDesignTables)
+    && !(await import("../vehicle-play.mjs")).controllerOf(vehicle);
+  const gunner = net?.gunner ?? (autonomous ? vehicle : controlled ?? game.user?.character ?? null);
   if (!gunner) {
     ui.notifications?.warn(game.i18n.localize("SR2E.Vehicle.NoGunner"));
     return;
