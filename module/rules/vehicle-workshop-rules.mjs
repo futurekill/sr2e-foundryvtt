@@ -4,6 +4,7 @@
  * VehicleData and the chargen app's Workshop (sr2e-chargen docs/PLAN-workshop.md) all use these, so they agree.
  */
 import { applyModEffects, modEffect, modCounts, modProblems, evalCell, isTransport, QUALITY_FACTORS, OPTION_DP } from "./vehicle-design.mjs";
+import { mountUse } from "./vehicle-mounts-r2.mjs";
 
 const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
 
@@ -204,6 +205,10 @@ export function vehicleEffective(sys, items = [], { removed = {}, subsysItems = 
     const add = (k) => mods.filter(modCounts).reduce((t, m) => t + (modEffect(m, k, ctx)?.value ?? 0), 0);
     eff = { ...base, armor: (Number(sys.armor) || 0) + add("armor"), signature: (Number(sys.signature) || 0) + add("signature") };
   }
+  // External missile/rocket mounts' Signature (R2 p.133; part 3b): not a per-item effect, so added here, for every
+  // reader of the effective stats (Foundry, the app's sheet and vehicle page). Removed mods are gone.
+  const sigMounts = mountUse(items.filter(i => !(i.type === "vehicle_mod" && removed[i._id ?? i.id] === "removed")), { vehicleType: sys.vehicleType }).signature;
+  if (sigMounts && typeof eff.signature === "number") eff = { ...eff, signature: eff.signature + sigMounts };
   const h = eff.handling;
   const effective = {
     handling: typeof h === "object" && h !== null ? h.onRoad : h, handlingOffRoad: typeof h === "object" && h !== null ? h.offRoad : null,

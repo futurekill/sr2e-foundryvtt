@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.180.0 — 2026-12-03
+
+### Added
+- **Other books' weapons on Rigger 2 mounts** (R2 p.131–135): the firearms and heavy weapons of the Street Samurai
+  Catalog, Fields of Fire, Corporate Security Handbook, Cyberpirates and Neo-Anarchists' Guide now have a mount class,
+  so the Workshop and the chargen app put them on fixed mounts, pintles, rings and turrets with the right conversion
+  kit. New classes from the Weapon Values Table: the GE Vindicator (2, Heavy kit), the Ares FireLance vehicle laser
+  (3, no kit, p.131), the Ballista launcher and the M-12 mortar (4), man-portable lasers (no turret value), grenade
+  launchers (Mini-6 pistol kit, MGL-12 rifle kit). Disposable launchers (M79B1 LAW, Arbelast II) can't be mounted.
+- **Missile/rocket mounts in design** (R2 p.133): with Rigger 2 0.13.0 the External and Internal Missile/Rocket Mounts
+  can be designed in. They carry missiles and rockets (core, SSC SAM, Rigger 2 missiles; one item per missile) and
+  nothing else. Ground vehicles carry up to Body missiles on external mounts and −1 Signature; an aircraft mount
+  carries up to 300 kg, −1 Signature per two mounts; internal mounts take 3 CF per 2 missiles (for the whole vehicle)
+  and an aircraft takes up to half its Body of them; a civilian ground vehicle needs Roll Bars. A fired missile counts
+  for nothing. The Signature change is applied to the vehicle's effective stats (not to factory mounts).
+
+### Changed
+- **A design with weapon mounts takes the security- or military-grade Mark-Up multiplier** (R2 p.131). A saved design
+  with mounts and neither multiplier now shows a problem and can't be saved again until one is set; its price rises.
+
 ## 0.179.1 — 2026-12-03
 
 ### Changed

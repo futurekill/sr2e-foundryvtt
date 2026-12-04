@@ -11,7 +11,7 @@
 import { designVehicle, evalCell, modDesignDP, modCf, modLoad, QUALITY_FACTORS } from "../rules/vehicle-design.mjs";
 import { r2Option } from "../vehicle-mode.mjs";
 import { blankDesign, vehicleTypeFor, chassisArt, workshopUpdate, engineMods, choiceFor, modBuildContext, designModProblems } from "../rules/vehicle-workshop-rules.mjs";
-import { mountProblems, mountedWeaponLoad, removalProblem } from "../rules/vehicle-mounts-r2.mjs";
+import { mountProblems, mountUse, removalProblem } from "../rules/vehicle-mounts-r2.mjs";
 
 export { vehicleTypeFor, chassisArt, workshopUpdate };   // their old home: callers and Quench import them from here
 
@@ -177,8 +177,12 @@ export class VehicleWorkshop extends HandlebarsApplicationMixin(ApplicationV2) {
 
   result() {
     const items = this.projectedItems();
-    const r = designVehicle(this.design, this.tables, { mods: this.engineMods(), weaponLoad: mountedWeaponLoad(items) });
-    const mp = mountProblems(items);
+    const ch = this.tables.chassis?.[this.design.chassisKey] ?? null, vehicleType = vehicleTypeFor(ch).vehicleType;
+    const use = mountUse(items, { vehicleType });
+    const r = designVehicle(this.design, this.tables, { mods: this.engineMods(), weaponLoad: use.load, weaponCf: use.cf });
+    r.mountSignature = use.signature;   // shown beside Signature; the saved vehicle applies it as an effect (vehicleEffective)
+    const mult = this.design.markUp?.multipliers ?? {};
+    const mp = mountProblems(items, { vehicleType, body: r.stats?.body ?? 0, civilian: !mult.security && !mult.military });
     if (mp.length) { r.problems.push(...mp); r.valid = false; }
     return r;
   }
@@ -327,7 +331,7 @@ export class VehicleWorkshop extends HandlebarsApplicationMixin(ApplicationV2) {
     return {
       ready: !!(ch && pp), chassisName: ch?.name, plantName: pp?.label,
       stats: [["Handling", h], ["Speed", speed], ["Accel", s.acceleration ?? "NA"], ["Body", s.body ?? "—"], ["Armor", s.armor ?? "—"],
-        ["Sig", s.signature ?? "—"], ["Autonav", s.autonav ?? "—"], ["Pilot", s.pilot ?? "—"], ["Sensor", s.sensor ?? "—"]].map(([k, v]) => ({ k, v })),
+        ["Sig", s.signature == null ? "—" : r.mountSignature ? `${s.signature} (${s.signature + r.mountSignature} with missile mounts)` : s.signature], ["Autonav", s.autonav ?? "—"], ["Pilot", s.pilot ?? "—"], ["Sensor", s.sensor ?? "—"]].map(([k, v]) => ({ k, v })),
       seating: `${s.seating ?? ""}${s.seatingExtra ? ` +${s.seatingExtra}` : ""}`, entry: s.entryPoints, lt: s.ltProfile, setup: s.setupTime,
       economy: s.economy == null ? "NA" : `${Math.round(s.economy * 1000) / 1000} ${s.economyUnit}`, fuel: s.fuelSize == null ? "NA" : `${s.fuelType} ${s.fuelSize} ${s.fuelUnit}`,
       cf: b ? { used: b.cfUsed, total: b.cargo, free: b.modCfFree, pct: bar(b.cfUsed, b.cargo), over: b.modCfFree < 0, restricted: b.restrictedCf } : null,

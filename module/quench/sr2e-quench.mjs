@@ -14525,7 +14525,8 @@ function stubWorldSettings(keys) {
         const mountDoc = await game.packs.get("sr2e-rigger-2.r2-vehicle-mods").getDocument("9899f9283b954643");   // Fixed Mount (External Firmpoint)
         const kitDoc = await game.packs.get("sr2e-rigger-2.r2-vehicle-mods").getDocument("678b4d77eb54b3d7");     // kit (Rifle/Shotgun/LMG)
         const rifleDoc = await game.packs.get("sr2e.weapons").getDocument("9a954abc8f8a3315");                     // AK-97, 4.5 kg
-        const choices = { chassisKey: "sedan", powerPlantKey: "gasoline-cars-sedan" };
+        // A design with weapon mounts takes the security- or military-grade multiplier (p.131).
+        const choices = { chassisKey: "sedan", powerPlantKey: "gasoline-cars-sedan", markUp: { multipliers: { security: 2 } } };
         const v = await Actor.create({ name: "Quench Vehicle R2 Mount", type: "vehicle", system: { design: { version: 2, baseVersion: 2, choices } } });
         made.push(v);
         const [mnt] = await v.createEmbeddedDocuments("Item", [{ ...mountDoc.toObject(), flags: { sr2e: { designMod: true } }, _stats: { compendiumSource: mountDoc.uuid } }]);
@@ -14551,7 +14552,7 @@ function stubWorldSettings(keys) {
         r = ws2.result();
         assert.deepEqual(r.problems.filter(p => /^(kit|mount|weapon)/.test(p.code)), [], "with its kit, no mount problem");
         assert.isAtLeast(r.budgets.loadUsed, 4.5, "the rifle's 4.5 kg is on the Load");
-        assert.equal(R.mountedWeaponLoad(v.items.contents), 4.5);
+        assert.equal(R.mountUse(v.items.contents).load, 4.5);
         if (r.valid) {   // a sedan with a fixed firmpoint and its kit is a finished design: the save writes it, links intact
           await ws2.options.actions.save.call(ws2, new Event("click"), document.createElement("button"));
           await pause(1200);

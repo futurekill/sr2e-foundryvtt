@@ -1210,6 +1210,13 @@ If those five all work, the core loop is healthy.
 - [ ] Add Drive-by-Wire 1: a "+10%" box appears; split 6 Acceleration / 4 Speed; a split not adding up to 10 is a
       problem in the summary. Turbocharging 1 shows "Speed 270 → 285" in the options step and "max" still buys 270.
 - [ ] Armor 2 in design: Review shows Armor 2; after saving, the sheet shows Armor 2 (not 4).
+- [ ] **Mounts and Mark-Up (0.180.0):** add a Fixed Mount in design with no multiplier → "takes the security- or
+      military-grade Mark-Up multiplier" (p.131), Save disabled; set Security 2 → gone, price doubles. The same mount
+      added later as a customization never asks.
+- [ ] **Missile mounts (0.180.0, Rigger 2 0.13.0):** an Americar design (security) with an External Missile/Rocket
+      Mount and two Anti-Vehicle Missiles imported from the chargen app: Review shows "Sig N (N−1 with missile
+      mounts)", the sheet's Signature is N−1 after a reload; launch one missile in a chase → its Load is freed. A
+      civilian design with the mount → "must also have roll bars". A third missile on a Body 2 car → over Body.
 - [ ] Open a saved design, change a design mod's rating on the vehicle sheet, save the Workshop: it warns and takes
       the sheet's value; save again writes.
 - [ ] A vehicle with an old Design-tab design: the Workshop lists notes; a mod's "in design" chip toggles to
