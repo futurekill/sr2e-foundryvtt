@@ -2041,7 +2041,7 @@ async function promptSpellOptions(actor, spell) {
   // `&&` short-circuit hid it: the reference only evaluates once a FOCUS is
   // found, so a caster with no foci never reached it and cast normally.
   const eligibleFoci = actor.items.filter(i =>
-    i.type === "focus" && focusEligibleFor(i.system, spell.id));
+    i.type === "focus" && focusEligibleFor(i.system, { id: spell.id, category: spell.system.category }));
   const focusSection = eligibleFoci.map(f => {
     const rem = focusRemaining(f.system);
     return `

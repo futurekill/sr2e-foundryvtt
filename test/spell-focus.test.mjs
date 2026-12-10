@@ -41,8 +41,25 @@ describe("spell focus — eligibility", () => {
     expect(focusEligibleFor({ ...FOCUS, expendable: true }, "spell-sleep")).toBe(false);
   });
 
-  it("rejects category foci, which are not implemented", () => {
-    expect(focusEligibleFor({ ...FOCUS, spellSubtype: "category" }, "spell-sleep")).toBe(false);
+  it("a category focus serves every spell of its category, and only those (p.137)", () => {
+    const CAT = { ...FOCUS, spellSubtype: "category", boundSpellId: "", spellCategory: "combat" };
+    expect(focusEligibleFor(CAT, { id: "spell-manabolt", category: "combat" })).toBe(true);
+    expect(focusEligibleFor(CAT, { id: "spell-powerbolt", category: "combat" })).toBe(true);
+    expect(focusEligibleFor(CAT, { id: "spell-detect", category: "detection" })).toBe(false);
+    // A bare id carries no category: a category focus never matches it.
+    expect(focusEligibleFor(CAT, "spell-manabolt")).toBe(false);
+    // No category chosen yet = nothing, also against a spell with no category.
+    expect(focusEligibleFor({ ...CAT, spellCategory: "" }, { id: "x", category: "" })).toBe(false);
+    for (const k of ["bonded", "active"]) expect(focusEligibleFor({ ...CAT, [k]: false }, { category: "combat" })).toBe(false);
+    expect(focusEligibleFor({ ...CAT, expendable: true }, { category: "combat" })).toBe(false);
+    expect(focusEligibleFor({ ...CAT, spent: 4 }, { category: "combat" })).toBe(false);
+  });
+
+  it("a specific focus ignores the category and keeps the bare-id form", () => {
+    expect(focusEligibleFor(FOCUS, { id: "spell-sleep", category: "manipulation" })).toBe(true);
+    expect(focusEligibleFor(FOCUS, { id: "spell-other", category: "manipulation" })).toBe(false);
+    // A combat category lookup (the resistance dialog) never picks up a specific focus.
+    expect(focusEligibleFor(FOCUS, { category: "combat" })).toBe(false);
   });
 
   it("is not eligible once exhausted", () => {

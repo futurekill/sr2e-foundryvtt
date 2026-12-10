@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.182.0 — 2026-12-10
+
+### Added
+- **Spell category foci** (core p.137; reported by a chargen player). New **Spell Category Focus** in SR2E Magical Foci
+  (the price list's "Spell Type Focus": Force × 75,000¥, 5/48 hrs, bonding 3 × Force). Choose its category (combat,
+  detection, health, illusion or manipulation) on the focus; bonding fixes it. Its dice go to the casting and Drain
+  tests of every spell of that category, from one budget with the same refresh as a specific focus. A combat focus
+  also offers its dice in the **Resist Spell** window against an enemy combat spell, never as Spell Defense dice; for
+  other categories the GM adds them by hand (wiki Rulings). An interrupted resistance keeps a record of the focus dice
+  it spent, and the GM's **Mark resolved** lists them.
+
+### Changed
+- The core **Spell Focus** is now named **Specific Spell Focus**, as on the price list; its stored price is 45,000¥.
+- A carried focus keeps the subtype it came with (it sets its price and bonding cost). On a focus that no one carries,
+  changing the subtype or Force re-derives the bonding cost. The focus warnings now say "no category chosen" for a
+  category focus.
+- Casting and resisting share one focus budget queue, so the two can't spend the same focus dice.
+
+### Fixed
+- **Copies of the Grimoire module's Spell Category Focus** (matched by their compendium source) become category foci
+  at 75,000¥ per Force with a 3 × Force bonding cost; they acted as specific foci at 0¥. Choose their category again.
+
 ## 0.181.2 — 2026-12-04
 
 ### Fixed

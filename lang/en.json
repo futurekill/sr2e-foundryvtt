@@ -506,6 +506,7 @@
   "SR2E.RollLabel.WithheldTag": " −{n} withheld for a {radius} m radius",
   "SR2E.RollLabel.DrainNoteTag": " — {note}",
   "SR2E.RollLabel.DrainFocusTag": " — +{n} focus",
+  "SR2E.RollLabel.FocusTag": " +{n} focus ({name})",
   "SR2E.RollLabel.DrainAidTag": " — +{n} Aid Sorcery",
   "SR2E.RollLabel.Centering": "Centering — {skill} vs penalties (TN {tn})",
   "SR2E.RollLabel.CenteringDrain": "Centering — {skill} (TN {tn})",

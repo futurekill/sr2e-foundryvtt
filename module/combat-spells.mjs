@@ -19,7 +19,7 @@ import { targetTokens } from "./targeting.mjs";
 import { normActorUuid, grantsFor, defenceBalance, defenceSplit, defenseQueue, attackResolved } from "./spell-defense.mjs";
 import { isCardResolved } from "./astral-combat.mjs";
 import { elementalTransition, aidReservation, CLEAR_DEFENSE_AID } from "./elementals.mjs";
-import { elementalAidsCategory, testTotalSuccesses } from "./rules/sr2e-rules.mjs";
+import { elementalAidsCategory, testTotalSuccesses, focusEligibleFor, focusRemaining } from "./rules/sr2e-rules.mjs";
 import { cymMagicTN } from "./rules/cym-rules.mjs";
 import { RL, AL } from "./util/roll-label.mjs";
 import { combatSpellOutcome, combatSpellTarget, targetKindOf, spellSituationTN, VISIBILITY_CONDITIONS,
@@ -379,11 +379,15 @@ export async function resistCombatSpell(actor, message) {
   // Any magician with a Magic Pool may add unused dice (p.129); a vehicle has none.
   const mpAvailNow = () => (!vehicle && ["character", "npc"].includes(actor.type)) ? Math.max(0, actor.system.dicePools?.magic?.value ?? 0) : 0;
   const ownAvailNow = () => vehicle ? 0 : defenceBalance(actor);
+  // A combat spell category focus helps to resist (SR2E p.137); never as Spell Defense dice (docs/PLAN-spell-category-foci.md 7).
+  // Only against "a spell cast by another magician": never one's own spell (code r1).
+  const ownSpell = !!state.casterUuid && normActorUuid(state.casterUuid) === targetKey;
+  const fociNow = () => vehicle || ownSpell ? [] : resistFoci(actor);
 
   // 1. Choose first; cancel costs nothing.
-  let choice = { own: 0, mp: 0 };
+  let choice = { own: 0, mp: 0, foci: {} };
   const grantsNow = castTestId ? grantsFor(castTestId, targetKey) : [];
-  if (ownAvailNow() > 0 || mpAvailNow() > 0 || grantsNow.length) {
+  if (ownAvailNow() > 0 || mpAvailNow() > 0 || grantsNow.length || fociNow().length) {
     let picked = null;
     const action = await foundry.applications.api.DialogV2.wait({
       window: { title: `Resist ${state.spellName}` }, rejectClose: false,
@@ -392,13 +396,16 @@ export async function resistCombatSpell(actor, message) {
           <input type="number" name="own" value="${ownAvailNow()}" min="0" max="${ownAvailNow()}" style="width:52px;text-align:center;"></div>` : ""}
         ${mpAvailNow() > 0 ? `<div class="form-group"><label>Unused Magic Pool (${mpAvailNow()}):</label>
           <input type="number" name="mp" value="0" min="0" max="${mpAvailNow()}" style="width:52px;text-align:center;"></div>` : ""}
+        ${fociNow().map(f => `<div class="form-group"><label>${esc(f.name)} (${focusRemaining(f.system)} focus dice):</label>
+          <input type="number" name="focus_${f.id}" value="0" min="0" max="${focusRemaining(f.system)}" style="width:52px;text-align:center;"></div>`).join("")}
         <p style="margin:4px 0 0;font-size:11px;">${grantsNow.length
           ? `Allies protecting you: ${grantsNow.map(g => `${esc(g.magicianName)} +${g.n}`).join(", ")}.`
           : "No ally has spent Spell Defense on you (yet)."}</p>
         <p style="margin:2px 0 0;font-size:10px;color:#aaa1c0;">Spell Defense dice you keep stay in reserve (SR2E p.132).</p></div>`,
       buttons: [
         { action: "roll", label: "SR2E.Dialog.Resist", default: true, callback: (ev, b) => {
-          picked = { own: parseInt(b.form.elements.own?.value) || 0, mp: parseInt(b.form.elements.mp?.value) || 0 }; } },
+          picked = { own: parseInt(b.form.elements.own?.value) || 0, mp: parseInt(b.form.elements.mp?.value) || 0,
+            foci: Object.fromEntries(fociNow().map(f => [f.id, parseInt(b.form.elements[`focus_${f.id}`]?.value) || 0])) }; } },
         { action: "cancel", label: "SR2E.Dialog.Cancel" }
       ]
     });
@@ -431,7 +438,11 @@ export async function resistCombatSpell(actor, message) {
       flags: { sr2e: { spellRes: pendingState, resolves: message.id,
         resolvesAttack: { castTestId, targetActorUuid: targetKey }, closesTests: [castTestId].filter(Boolean) } } }, { keepId: true });
 
-    // 3. The spend and its record in ONE update.
+    // 3a. Focus dice first: each focus's spend and its receipt in ONE item update; a focus that already carries this
+    // resistance's receipt was spent by an earlier attempt and is not spent again (PLAN-spell-category-foci 7).
+    const foci = await spendResistFoci(actor, rid, ownSpell ? {} : choice.foci ?? {});
+    const focusDice = Object.values(foci).reduce((t, f) => t + f.n, 0);
+    // 3b. The pool spend and its record in ONE update.
     const own = Math.max(0, Math.min(choice.own, ownAvailNow()));
     const mp = Math.max(0, Math.min(choice.mp, mpAvailNow()));
     const grants = castTestId ? grantsFor(castTestId, targetKey) : [];
@@ -441,14 +452,16 @@ export async function resistCombatSpell(actor, message) {
     await actor.update({
       ...(own > 0 ? { "system.dicePools.spellDefense": p.spellDefense - split.sd, "system.dicePools.shieldingBonus": p.shieldingBonus - split.shield } : {}),
       ...(mp > 0 ? { "system.dicePools.magic.value": p.magic.value - mp } : {}),
-      [`flags.sr2e.spellRes.${rid}`]: { key, castSuccesses, own, mp, grantIds: grants.map(g => g.id), at: game.time.serverTime }
+      [`flags.sr2e.spellRes.${rid}`]: { key, castSuccesses, own, mp, foci: Object.fromEntries(Object.entries(foci).map(([id, f]) => [id, f.n])),
+        grantIds: grants.map(g => g.id), at: game.time.serverTime }
     });
     const base = r2v ? (Number(actor.system.effective?.body ?? actor.system.body) || 0)
       : vehicle ? (Number(actor.system.effective?.body ?? actor.system.body) || 0) + Math.floor((Number(actor.system.effectiveArmor) || 0) / 2) : (actor.system[attr]?.value ?? 1);
     const resistTN = r2v ? r2CombatSpellTN(state.force, actor.system.effectiveArmor) : state.force;
-    let dice = base + own + mp + granted;
+    let dice = base + own + mp + granted + focusDice;
     let notes = (own ? RL("SpellDefenseTag", { n: own }) : "") + (mp ? RL("MagicPoolTag", { n: mp }) : "")
-      + grants.map(g => RL("SpellDefenseFromTag", { n: g.n, name: g.magicianName })).join("");
+      + grants.map(g => RL("SpellDefenseFromTag", { n: g.n, name: g.magicianName })).join("")
+      + Object.values(foci).map(f => RL("FocusTag", { n: f.n, name: f.name })).join("");
     // An elemental's reserved Spell Defense dice (p.141), paid before they count.
     const res = vehicle ? null : aidReservation(actor);
     let aidPaid = 0;
@@ -486,9 +499,48 @@ export async function resistCombatSpell(actor, message) {
     const text = outcomeText(actor.name, state.spellName, out, { cast: castSuccesses, resist: resist?.successes ?? 0,
       baseLevel: state.baseLevel, dmgType: state.dmgType, landed });
     await finalizeOutcome(pending, text, { usedGrants: grants.map(g => g.id), resistTestId: resist?.testMessageId });
+    await clearFocusReceipts(actor, rid);
     await closeCard(message, actor.name);
     return resist;
   });
+}
+
+/** The resister's foci that may help against a combat spell (bonded, active, combat category, dice left; p.137). */
+export function resistFoci(actor) {
+  return actor.items.filter(i => i.type === "focus" && focusEligibleFor(i.system, { category: "combat" }));
+}
+
+/**
+ * Spend the chosen focus dice for resistance `rid`: per focus ONE update writes `spent` and the receipt
+ * `flags.sr2e.focusRes.<rid>`. A focus already carrying that receipt counts what it recorded, unspent again. Amounts are
+ * re-clamped to the live dice. Runs inside the caller's defenseQueue (the one focus budget).
+ * @returns {Promise<Record<string,{n:number,name:string}>>}
+ */
+async function spendResistFoci(actor, rid, wanted) {
+  const out = {};
+  for (const [id, req] of Object.entries(wanted)) {
+    const f = actor.items.get(id);
+    if (!f) continue;
+    const done = f.getFlag("sr2e", "focusRes")?.[rid];
+    if (done != null) { if (done > 0) out[id] = { n: done, name: f.name }; continue; }
+    if (!focusEligibleFor(f.system, { category: "combat" })) continue;
+    const n = Math.max(0, Math.min(Math.trunc(Number(req) || 0), focusRemaining(f.system)));
+    if (!n) continue;
+    await f.update({ "system.spent": (f.system.spent ?? 0) + n, [`flags.sr2e.focusRes.${rid}`]: n });
+    out[id] = { n, name: f.name };
+  }
+  return out;
+}
+
+/** Focus dice spent for resistance `rid`, read from the foci's own receipts (what really landed). */
+export function focusReceipts(actor, rid) {
+  return actor.items.filter(i => i.type === "focus" && i.getFlag("sr2e", "focusRes")?.[rid] != null)
+    .map(i => ({ id: i.id, name: i.name, n: i.getFlag("sr2e", "focusRes")[rid] }));
+}
+
+/** Remove resistance `rid`'s focus receipts once it has finished. Idempotent: only receipts still present. */
+export async function clearFocusReceipts(actor, rid) {
+  for (const r of focusReceipts(actor, rid)) await actor.items.get(r.id)?.update({ [`flags.sr2e.focusRes.-=${rid}`]: null });
 }
 
 async function finalizeOutcome(pending, text, { usedGrants = [], resistTestId = "" } = {}) {
@@ -529,12 +581,19 @@ export async function markSpellResResolved(message) {
     if (((await docAgeFresh(marker)) ?? 0) < STUCK_MS) return ui.notifications.info("That resistance started under 2 minutes ago — give it time.");
     p = { key, rid: claimId(key), castTestId: st.testMessageId, cardId: message.id, actorUuid: target.uuid, targetName: target.name, spellName: st.spellName, orphan: true };
   } else {
-    if (p.phase === "done") return ui.notifications.info("That resistance already finished.");
+    if (p.phase === "done") {
+      // A finished resistance whose focus receipt cleanup was cut short: finish only that (PLAN-spell-category-foci 7).
+      const a = fromUuidSync(p.actorUuid);
+      if (a && focusReceipts(a, p.rid).length) { await clearFocusReceipts(a, p.rid); return ui.notifications.info("That resistance already finished; its focus receipts are now cleared."); }
+      return ui.notifications.info("That resistance already finished.");
+    }
     if (((await docAgeFresh(message)) ?? 0) < STUCK_MS) return ui.notifications.info("That resistance started under 2 minutes ago — give it time.");
   }
   const actor = fromUuidSync(p.actorUuid);
   const rec = actor ? recordOf(actor, p.rid) : null;
-  const landed = [rec ? `spent: Spell Defense ${rec.own ?? 0}, Magic Pool ${rec.mp ?? 0}${rec.aidPaid ? `, elemental ${rec.aidPaid}` : ""}` : "nothing was spent",
+  const fr = actor ? focusReceipts(actor, p.rid) : [];
+  const landed = [rec ? `spent: Spell Defense ${rec.own ?? 0}, Magic Pool ${rec.mp ?? 0}${rec.aidPaid ? `, elemental ${rec.aidPaid}` : ""}` : "no pool dice were spent",
+    ...(fr.length ? [`focus dice spent: ${fr.map(r => `${r.name} ${r.n}`).join(", ")}`] : []),
     rec?.resistTestId ? "the resistance test was rolled (above)" : "no resistance test",
     rec?.damaged != null ? `damage landed: ${rec.damaged} box${rec.damaged === 1 ? "" : "es"}` : "no damage landed"];
   const ok = await foundry.applications.api.DialogV2.confirm({ window: { title: "Mark resolved" },
@@ -549,6 +608,7 @@ export async function markSpellResResolved(message) {
   } else {
     await finalizeOutcome(message, text, { usedGrants: rec?.grantIds ?? [], resistTestId: rec?.resistTestId });
   }
+  if (actor) await clearFocusReceipts(actor, p.rid);
   if (card) await closeCard(card, p.targetName);
 }
 

@@ -628,6 +628,12 @@ Setting **VR2.0 utility options** on (world, reload), Matrix ruleset VR2.0.
       capacity contribution update; `actualEssenceCost` rounds to 2 decimals and
       respects the grade multiplier.
 - [ ] **Foci:** change Force → cost re-derives (Force × per-Force unit); bonding/active toggles.
+- [ ] **Spell category foci (0.182.0):** drag a Spell Category Focus onto a full magician: Subtype is plain text, the
+      magic tab says "⚠ no category chosen". Choose Combat, tick Bonded and Active: the Category select locks. Cast Mana
+      Bolt: the dice tab offers the focus; cast Detect Enemies: it doesn't. Target the mage with an enemy Mana Bolt:
+      Resist Spell offers the focus dice, the roll label says "+n focus (…)" and the focus shows them used. A world
+      (unowned) focus: switching Subtype to category sets bonding to 3 × Force. Quench: sr2e.spell-foci,
+      sr2e.combat-spells (automated).
 - [ ] **Programs:** change Rating → Size and cost re-derive (Rating² × multiplier; cost = Size×100).
 - [ ] **Adept powers:** Increased Reflexes / Combat Sense / Killing Hands etc. present and editable.
 

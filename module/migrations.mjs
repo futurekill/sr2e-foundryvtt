@@ -726,8 +726,31 @@ export const MIGRATIONS = [
       if (source.type !== "vehicle" || source.system?.skill !== "pilot") return null;
       return { "system.skill": "" };
     }
+  },
+  {
+    version: "0.182.0",
+    // The Grimoire module's Spell Category Focus shipped without its subtype or price (docs/PLAN-spell-category-foci.md
+    // 9): copies of it acted as SPECIFIC foci at 0¥. Matched by its exact compendium source, never by name; detected
+    // by value, so a re-run changes nothing.
+    migrateItem: (source) => grimoireCategoryFocusRepair(source)
   }
 ];
+
+/** The Grimoire Spell Category Focus's compendium source (sr2e-grimoire packs-src/grim-foci). */
+export const GRIMOIRE_CATEGORY_FOCUS = "Compendium.sr2e-grimoire.grim-foci.Item.f5425a0b32941f88";
+
+/** 0.182.0: the repair for a copy of the Grimoire Spell Category Focus, or null when nothing needs it. */
+export function grimoireCategoryFocusRepair(source) {
+  if (source?.type !== "focus" || source._stats?.compendiumSource !== GRIMOIRE_CATEGORY_FOCUS) return null;
+  const s = source.system ?? {};
+  if (s.focusType !== "spell" || s.expendable) return null;
+  const u = {};
+  if (s.spellSubtype !== "category") { u["system.spellSubtype"] = "category"; u["system.boundSpellId"] = ""; }
+  if (!s.costPerForce) u["system.costPerForce"] = 75000;   // core gear table: Spell Type Focus, Rating × 75,000¥
+  const bond = 3 * Math.max(1, Math.floor(Number(s.force) || 1));   // core p.137: 3 × Rating
+  if (s.bondingCost !== bond) u["system.bondingCost"] = bond;
+  return Object.keys(u).length ? u : null;
+}
 
 /** A launcher's SR2 skill (core p.75): grenade launchers are Firearms; missile and rocket launchers, mortars, Gunnery. */
 export const launcherSkill = (name = "") => (/grenade|\bMGL\b|mini-6/i.test(String(name)) ? "firearms" : "gunnery");
@@ -817,7 +840,7 @@ async function migrateActor(migrations, actor) {
     if (u) itemUpdates.push({ _id: item.id, ...u });
   }
   if (itemUpdates.length) {
-    await actor.updateEmbeddedDocuments("Item", itemUpdates, { diff: false });
+    await actor.updateEmbeddedDocuments("Item", itemUpdates, { diff: false, sr2eMigration: true });
     changed = true;
   }
 
@@ -872,7 +895,7 @@ export async function migrateWorld() {
   for (const item of game.items) {
     try {
       const u = migrateDocumentData(pending, item, "Item");
-      if (u) await item.update(u, { diff: false });
+      if (u) await item.update(u, { diff: false, sr2eMigration: true });
     }
     catch (err) { errors++; console.error(`SR2E | Migration failed for Item "${item.name}":`, err); }
   }

@@ -172,9 +172,12 @@ export class SR2EItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) {
         : [];
       // Drives the persistent warning. Expendable fetish foci are out of this
       // mechanism entirely, so they are never "unbound".
-      context.focusUnbound = context.focusOwned
-        && !item.system.expendable
-        && !item.system.boundSpellId;
+      // A category focus needs no actor: its category is chosen anywhere (p.137).
+      context.focusCategories = Object.entries(item.system.schema.fields.spellCategory.choices)
+        .filter(([k]) => k).map(([key, label]) => ({ key, label }));
+      context.focusUnbound = item.system.spellSubtype === "category"
+        ? !item.system.expendable && !item.system.spellCategory
+        : context.focusOwned && !item.system.expendable && !item.system.boundSpellId;
     }
     // Fields the derivation OVERWRITES in place must be EDITED at their authored
     // value, or saving the sheet persists the derived one. Where the transform is

@@ -4257,6 +4257,45 @@ function stubWorldSettings(keys) {
           assert.equal(actor.items.get(focus.id).system.spent, 0,
             "this is the original bug: the focus must not fuel every spell");
         });
+
+        it("a category focus fuels every spell of its category, not others (p.137)", async () => {
+          const { actor, focus } = await caster({ force: 4 });
+          await focus.delete();
+          const [cat] = await actor.createEmbeddedDocuments("Item", [{ name: "Combat Focus", type: "focus", system: { focusType: "spell",
+            spellSubtype: "category", spellCategory: "combat", force: 4, bondingCost: 12, bonded: true, active: true, spent: 0 } }]);
+          await actor.createEmbeddedDocuments("Item", [
+            { name: "Mana Bolt", type: "spell", system: { category: "combat", force: 4 } },
+            { name: "Detect Enemies", type: "spell", system: { category: "detection", force: 4 } }]);
+          const bolt = actor.items.find(i => i.name === "Mana Bolt"), detect = actor.items.find(i => i.name === "Detect Enemies");
+          await detect.roll({ force: 3, targetNumber: 4, focusDice: { [cat.id]: { cast: 2, drain: 0 } } });
+          assert.equal(actor.items.get(cat.id).system.spent, 0, "a combat focus never fuels a detection spell");
+          await bolt.roll({ force: 3, targetNumber: 4, focusDice: { [cat.id]: { cast: 2, drain: 1 } } });
+          assert.equal(actor.items.get(cat.id).system.spent, 3, "cast and drain from one budget");
+        });
+
+        it("an owned focus keeps its subtype; the category is locked while bonded; unowned edits re-derive bonding", async () => {
+          const { actor, focus } = await caster({ force: 2 });
+          await focus.update({ "system.spellSubtype": "category" });
+          assert.equal(actor.items.get(focus.id).system.spellSubtype, "specific", "an owned focus never changes subtype");
+          const [cat] = await actor.createEmbeddedDocuments("Item", [{ name: "Combat Focus", type: "focus", system: { focusType: "spell",
+            spellSubtype: "category", spellCategory: "", force: 2, bondingCost: 6, bonded: false, active: true } }]);
+          assert.isTrue(cat.system._unbound);
+          assert.equal(cat.system._unboundText, "no category chosen");
+          assert.equal(focus.system._unboundText, "", "a bound specific focus has no warning");
+          await cat.update({ "system.spellCategory": "combat", "system.bonded": true });
+          assert.equal(actor.items.get(cat.id).system.spellCategory, "combat", "chosen while bonding");
+          await cat.update({ "system.spellCategory": "health" });
+          assert.equal(actor.items.get(cat.id).system.spellCategory, "combat", "fixed at bonding (p.137)");
+          await cat.update({ "system.spellCategory": "health", "system.bonded": false });
+          assert.equal(actor.items.get(cat.id).system.spellCategory, "health", "unbonding in the same update frees it");
+          const world = await Item.create({ name: "Quench World Focus", type: "focus", system: { focusType: "spell", force: 2, bondingCost: 2 } });
+          try {
+            await world.update({ "system.spellSubtype": "category" });
+            assert.equal(world.system.bondingCost, 6, "3 × Force for a category focus");
+            await world.update({ "system.force": 3 });
+            assert.equal(world.system.bondingCost, 9);
+          } finally { await world.delete(); }
+        });
       });
     }, { displayName: "SR2E: Spell Foci (p.137)" });
 
@@ -17977,6 +18016,100 @@ function stubWorldSettings(keys) {
           const n1 = game.messages.size;
           await resistCombatSpell(target, game.messages.get(card.id));
           assert.equal(game.messages.size, n1, "never re-run");
+        });
+
+        // A combat spell category focus helps to resist (SR2E p.137; docs/PLAN-spell-category-foci.md 7).
+        const focusOn = async (a, system = {}) => {
+          await a.createEmbeddedDocuments("Item", [{ name: "Quench Combat Focus", type: "focus", system: { focusType: "spell",
+            spellSubtype: "category", spellCategory: "combat", force: 3, bondingCost: 9, bonded: true, active: true, spent: 0, ...system } }]);
+          return a.items.find(i => i.type === "focus");
+        };
+        const pickFocus = (id, n) => async (cfg) => { cfg.buttons[0].callback(null, { form: { elements: { [`focus_${id}`]: { value: String(n) } } } }); return "roll"; };
+
+        it("a combat category focus adds its dice to the resistance; spend and receipt persist; the receipt clears at the end", async function () {
+          this.timeout(20000);
+          const { postCombatSpellCards, resistCombatSpell } = await cs();
+          const caster = await person("Quench CS Caster F"), target = await person("Quench CS Focus Target", { willpower: 3 });
+          const f = await focusOn(target);
+          const sp = await spellOn(caster, { name: "Mana Bolt" });
+          const test = await castTest(caster, 2);
+          const n0 = game.messages.size;
+          const [card] = await postCombatSpellCards(sp, { spellResult: { testMessageId: test.id, successes: 2 }, force: 4,
+            targets: [{ uuid: target.uuid, key: target.uuid, name: target.name, kind: "living", eligible: true, tn: 3, resistAttr: "willpower" }] });
+          msgs.push(card.id);
+          const wait = foundry.applications.api.DialogV2.wait;
+          foundry.applications.api.DialogV2.wait = pickFocus(f.id, 2);
+          try { await resistCombatSpell(target, card); } finally { foundry.applications.api.DialogV2.wait = wait; }
+          since(n0).forEach(m => msgs.push(m.id));
+          const [rid, rec] = Object.entries(target.flags.sr2e.spellRes)[0];
+          assert.equal(rec.foci[f.id], 2, "the record names the focus dice");
+          assert.equal(game.messages.get(rec.resistTestId).flags.sr2e.test.dice.length, 3 + 2, "Willpower 3 + 2 focus dice");
+          const live = target.items.get(f.id);
+          assert.equal(live.system.spent, 2);
+          assert.isUndefined(live.getFlag("sr2e", "focusRes")?.[rid], "the receipt is cleared once the resistance finished");
+        });
+
+        it("an interrupted resistance keeps the focus receipt for Mark resolved, which lists and clears it; nothing is spent twice", async function () {
+          this.timeout(20000);
+          const { postCombatSpellCards, resistCombatSpell, markSpellResResolved } = await cs();
+          const caster = await person("Quench CS Caster G"), target = await person("Quench CS Focus Target 2");
+          const f = await focusOn(target);
+          const sp = await spellOn(caster, { name: "Mana Bolt" });
+          const test = await castTest(caster, 2);
+          const n0 = game.messages.size;
+          const [card] = await postCombatSpellCards(sp, { spellResult: { testMessageId: test.id, successes: 2 }, force: 4,
+            targets: [{ uuid: target.uuid, key: target.uuid, name: target.name, kind: "living", eligible: true, tn: 4, resistAttr: "willpower" }] });
+          msgs.push(card.id);
+          const wait = foundry.applications.api.DialogV2.wait;
+          foundry.applications.api.DialogV2.wait = pickFocus(f.id, 2);
+          target.rollSuccessTest = async () => { throw new Error("quench: interrupted"); };
+          try { await resistCombatSpell(target, card); } catch (e) { /* the interruption */ }
+          finally { delete target.rollSuccessTest; foundry.applications.api.DialogV2.wait = wait; }
+          const pending = since(n0).find(m => m.flags?.sr2e?.spellRes);
+          since(n0).forEach(m => msgs.push(m.id));
+          const rid = pending.flags.sr2e.spellRes.rid;
+          assert.equal(target.items.get(f.id).getFlag("sr2e", "focusRes")?.[rid], 2, "the receipt survives the interruption");
+          await target.refreshDicePools();
+          assert.equal(target.items.get(f.id).getFlag("sr2e", "focusRes")?.[rid], 2, "…and the refresh");
+          const SC = await import("../server-clock.mjs");
+          await pending.update({ "flags.sr2e.testCt": (await SC.freshServerNow()) - 10 * 60 * 1000 });
+          SC.serverClock.testMode = true;
+          const confirm = foundry.applications.api.DialogV2.confirm;
+          let shown = "";
+          foundry.applications.api.DialogV2.confirm = async (cfg) => { shown = cfg.content; return true; };
+          try { await markSpellResResolved(game.messages.get(pending.id)); } finally { foundry.applications.api.DialogV2.confirm = confirm; SC.serverClock.testMode = false; }
+          assert.include(shown, "focus dice spent: Quench Combat Focus 2");
+          assert.isUndefined(target.items.get(f.id).getFlag("sr2e", "focusRes")?.[rid], "cleared after Mark resolved");
+          assert.equal(target.items.get(f.id).system.spent, 0, "spent only once (then refreshed), never re-spent");
+        });
+
+        it("a magician's focus never helps to resist the magician's own spell (\"cast by another magician\")", async function () {
+          this.timeout(20000);
+          const { postCombatSpellCards, resistCombatSpell } = await cs();
+          const mage = await person("Quench CS Self Target");
+          const f = await focusOn(mage);
+          const sp = await spellOn(mage, { name: "Mana Bolt" });
+          const test = await castTest(mage, 2);
+          const n0 = game.messages.size;
+          const [card] = await postCombatSpellCards(sp, { spellResult: { testMessageId: test.id, successes: 2 }, force: 4,
+            targets: [{ uuid: mage.uuid, key: mage.uuid, name: mage.name, kind: "living", eligible: true, tn: 4, resistAttr: "willpower" }] });
+          msgs.push(card.id);
+          const wait = foundry.applications.api.DialogV2.wait;
+          let asked = false;
+          foundry.applications.api.DialogV2.wait = async (cfg) => { asked = String(cfg.content).includes(`focus_${f.id}`); return pickFocus(f.id, 2)(cfg); };
+          try { await resistCombatSpell(mage, card); } finally { foundry.applications.api.DialogV2.wait = wait; }
+          since(n0).forEach(m => msgs.push(m.id));
+          assert.isFalse(asked, "the focus is not offered");
+          assert.equal(mage.items.get(f.id).system.spent, 0, "and nothing is spent");
+        });
+
+        it("a specific focus, or a category focus of another category, never helps to resist", async () => {
+          const { resistFoci } = await cs();
+          const a = await person("Quench CS Focus Other");
+          await focusOn(a, { spellCategory: "detection" });
+          await a.createEmbeddedDocuments("Item", [{ name: "Q Specific", type: "focus", system: { focusType: "spell", spellSubtype: "specific",
+            boundSpellId: "x", force: 3, bonded: true, active: true } }]);
+          assert.lengthOf(resistFoci(a), 0);
         });
       });
 

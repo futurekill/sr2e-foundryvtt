@@ -1341,6 +1341,31 @@
         hence the warning, which persists rather than being a dismissable toast. --}}
   {{#ifEquals system.focusType "spell"}}
     {{#unless system.expendable}}
+    {{!-- The subtype comes from the compendium entry; only an unowned item (a GM authoring it) may change it, so an
+          owned focus never changes price or bonding class (docs/PLAN-spell-category-foci.md 3). --}}
+    <div class="form-group">
+      <label>Subtype:</label>
+      {{#if focusOwned}}
+      <span>{{#ifEquals system.spellSubtype "category"}}Spell category focus{{else}}Specific spell focus{{/ifEquals}}</span>
+      {{else}}
+      <select name="system.spellSubtype">
+        <option value="specific" {{selected system.spellSubtype "specific"}}>Specific spell focus</option>
+        <option value="category" {{selected system.spellSubtype "category"}}>Spell category focus</option>
+      </select>
+      {{/if}}
+    </div>
+    {{#ifEquals system.spellSubtype "category"}}
+    <div class="form-group">
+      <label>Category:</label>
+      <select name="system.spellCategory" {{#if system.bonded}}disabled title="Unbond to change the category (SR2E p.137)."{{/if}}>
+        <option value="" {{selected system.spellCategory ""}}>— choose —</option>
+        {{#each focusCategories as |c|}}
+        <option value="{{c.key}}" {{selected ../system.spellCategory c.key}}>{{c.label}}</option>
+        {{/each}}
+      </select>
+    </div>
+    {{#if system.bonded}}<p class="hint" style="margin:.25rem 0;">The category is fixed at bonding: unbond to change it (SR2E p.137).</p>{{/if}}
+    {{else}}
     <div class="form-group">
       <label>Bound Spell:</label>
       {{#if focusOwned}}
@@ -1354,16 +1379,18 @@
       <select disabled><option>— bind once carried by a character —</option></select>
       {{/if}}
     </div>
+    {{/ifEquals}}
     {{#if focusUnbound}}
     <p class="notification warning" style="margin:.25rem 0;">
       <i class="fas fa-triangle-exclamation"></i>
-      This focus grants no dice until a spell is bound to it (SR2E p.137).
+      This focus grants no dice until {{#ifEquals system.spellSubtype "category"}}its category is chosen{{else}}a spell is bound to it{{/ifEquals}} (SR2E p.137).
     </p>
     {{/if}}
     <p class="hint" style="margin:.25rem 0;">
       Rating {{system.force}} — {{system.spent}} used this action.
       The dice serve the casting test <em>and</em> the Drain test, split between
-      them, and refresh when the Magic Pool does.
+      them, and refresh when the Magic Pool does.{{#ifEquals system.spellSubtype "category"}} For a combat focus they
+      also help to resist an enemy combat spell (never as Spell Defense dice).{{/ifEquals}}
     </p>
     {{/unless}}
   {{/ifEquals}}

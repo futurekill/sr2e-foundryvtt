@@ -86,7 +86,7 @@ import "./banter.mjs";        // Shadowtalk banter on chat cards + sheet header
 import "./astral.mjs";        // Astral-only token visibility (SR2E p.145)
 import { registerMovementLimit } from "./movement.mjs";  // In-combat movement cap (SR2E p.83)
 import { injectPhaseSeq } from "./engagement.mjs";
-import { proportionalRefund } from "./rules/sr2e-rules.mjs";
+import { proportionalRefund, focusBondingCost } from "./rules/sr2e-rules.mjs";
 import { rowsPaid } from "./rules/ware-rules.mjs";
 import { spellDamageType } from "./rules/spell-rules.mjs";
 import { wireCombatSpellButtons, refundLateGrants, renderSpellResistCard as renderCombatSpellCard, renderRamCard } from "./combat-spells.mjs";
@@ -1517,6 +1517,28 @@ function applyIsExact(item, changes, pend) {
     ...("options" in sys ? { options: sys.options.map(o => ({ kind: o.kind, rating: o.rating, target: o.target })) } : {}) };
   return foundry.utils.objectsEqual(after, pend.design);
 }
+
+// Spell focus subtype and category (SR2E p.137; docs/PLAN-spell-category-foci.md 3). The subtype is the compendium
+// entry's: an OWNED focus never changes it (that would change its price and bonding class after it was paid for). The
+// category is fixed at bonding. On an unowned item a subtype or Force change re-derives the bonding cost.
+Hooks.on("preUpdateItem", (item, changes, options) => {
+  if (item.type !== "focus" || options?.sr2eMigration) return;   // the 0.182.0 repair of Grimoire copies (migrations.mjs)
+  const sys = changes.system ?? {};
+  if ("spellSubtype" in sys && sys.spellSubtype !== item.system.spellSubtype && item.actor) {
+    ui.notifications.warn(`${item.name}: the subtype of a carried focus can't change (its price and bonding depend on it).`);
+    return false;
+  }
+  const bondedAfter = "bonded" in sys ? sys.bonded : item.system.bonded;
+  if ("spellCategory" in sys && sys.spellCategory !== item.system.spellCategory && item.system.bonded && bondedAfter) {
+    ui.notifications.warn(`${item.name}: the category is fixed at bonding — unbond it first (SR2E p.137).`);
+    return false;
+  }
+  if (!item.actor && ("spellSubtype" in sys || "force" in sys) && (sys.focusType ?? item.system.focusType) === "spell") {
+    const cost = focusBondingCost({ focusType: "spell", force: sys.force ?? item.system.force, expendable: item.system.expendable,
+      spellSubtype: sys.spellSubtype ?? item.system.spellSubtype });
+    if (cost != null) foundry.utils.setProperty(changes, "system.bondingCost", cost);
+  }
+});
 
 Hooks.on("preUpdateItem", (item, changes, options) => {
   if (item.type !== "program") return;

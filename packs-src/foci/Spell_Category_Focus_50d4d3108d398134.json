@@ -1,23 +1,25 @@
 {
-  "_id": "11519515c88e8801",
-  "name": "Spell Focus",
+  "_id": "50d4d3108d398134",
+  "name": "Spell Category Focus",
   "type": "focus",
   "img": "systems/sr2e/assets/item_icons/foci/spell-focus.webp",
   "system": {
     "focusType": "spell",
     "force": 1,
-    "bondingCost": 1,
+    "bondingCost": 3,
     "bonded": false,
     "active": false,
-    "cost": 10000,
-    "notes": "SR2E p.138, p.164. Modelled as a SPECIFIC spell focus: bonding costs 1 x Force in Karma and it aids one named spell. The broader Spell CATEGORY focus bonds at 3 x Force and ships in the sr2e-grimoire module. Force 1.",
-    "costPerForce": 45000,
+    "cost": 75000,
+    "notes": "SR2E p.137 (rules), p.263 (price, listed as \"Spell Type Focus\"). Aids every spell of ONE category (combat, detection, health, illusion or manipulation), chosen when it is bonded: its dice go to the casting and Drain tests of those spells, and a combat focus also helps to resist an enemy combat spell (never as Spell Defense dice). Bonding costs 3 × Force in Karma. Force 1.",
+    "costPerForce": 75000,
     "streetIndex": 2,
-    "availability": "4/48 hrs",
+    "availability": "5/48 hrs",
     "citation": {
       "book": "sr2",
       "page": "137"
-    }
+    },
+    "spellSubtype": "category",
+    "spellCategory": ""
   },
   "effects": [],
   "flags": {},
@@ -37,5 +39,5 @@
   "ownership": {
     "default": 0
   },
-  "_key": "!items!11519515c88e8801"
+  "_key": "!items!50d4d3108d398134"
 }

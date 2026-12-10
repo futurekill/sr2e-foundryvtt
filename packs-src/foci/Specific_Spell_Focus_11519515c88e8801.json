@@ -1,0 +1,42 @@
+{
+  "_id": "11519515c88e8801",
+  "name": "Specific Spell Focus",
+  "type": "focus",
+  "img": "systems/sr2e/assets/item_icons/foci/spell-focus.webp",
+  "system": {
+    "focusType": "spell",
+    "force": 1,
+    "bondingCost": 1,
+    "bonded": false,
+    "active": false,
+    "cost": 45000,
+    "notes": "SR2E p.137 (rules), p.263 (price). Aids ONE named spell, chosen when it is bonded: its dice go to that spell's casting and Drain tests. Bonding costs 1 × Force in Karma. For every spell of one category see the Spell Category Focus. Force 1.",
+    "costPerForce": 45000,
+    "streetIndex": 2,
+    "availability": "4/48 hrs",
+    "citation": {
+      "book": "sr2",
+      "page": "137"
+    },
+    "spellSubtype": "specific"
+  },
+  "effects": [],
+  "flags": {},
+  "_stats": {
+    "coreVersion": "13.351",
+    "systemId": "sr2e",
+    "systemVersion": "0.3.7",
+    "createdTime": 1700000000000,
+    "modifiedTime": 1700000000000,
+    "lastModifiedBy": null,
+    "compendiumSource": null,
+    "duplicateSource": null,
+    "exportSource": null
+  },
+  "folder": null,
+  "sort": 0,
+  "ownership": {
+    "default": 0
+  },
+  "_key": "!items!11519515c88e8801"
+}

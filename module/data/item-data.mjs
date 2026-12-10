@@ -1360,12 +1360,16 @@ export class FocusData extends SR2EDataModel {
       // gains the focus's Force in dice; astral attacks manifest it (SR2E p.126).
       bondedWeaponId: new fields.StringField({ initial: "", blank: true }),
       // ── Spell focus (focusType "spell"), SR2E p.137 ─────────────────────────
-      // The book defines two subtypes. Only "specific" is implemented; the form
-      // does not offer "category", because a value that is selectable but
-      // silently rejected at cast time is a trap — the focus would just stop
-      // working with nothing saying why.
+      // Two subtypes: a specific focus serves one bound spell; a category focus
+      // every spell of one category (docs/PLAN-spell-category-foci.md). The
+      // subtype comes from the compendium entry: the sheet edits it only on an
+      // unowned item, so an owned focus never changes price or bonding class.
       spellSubtype: new fields.StringField({ initial: "specific", choices: {
         specific: "SR2E.Focus.SubtypeSpecific", category: "SR2E.Focus.SubtypeCategory"
+      }}),
+      // A category focus's category, fixed at bonding (p.137). "" = not chosen yet.
+      spellCategory: new fields.StringField({ initial: "", blank: true, choices: {
+        "": "", combat: "Combat", detection: "Detection", health: "Health", illusion: "Illusion", manipulation: "Manipulation"
       }}),
       // "A specific spell focus provides extra dice... associated with ONE
       // SPECIFIC SPELL." The id of that spell item on the same actor. Empty means
@@ -1406,6 +1410,7 @@ export class FocusData extends SR2EDataModel {
     // keep showing the unbound ⚠ it earned as one.
     this.remainingFocusDice = 0;
     this._unbound = false;
+    this._unboundText = "";
     if (this.focusType === "spell") {
       // Dice still available this action. Clamped rather than subtracted raw:
       // `spent` has no schema max (its ceiling is the dynamic rating), so a
@@ -1415,7 +1420,9 @@ export class FocusData extends SR2EDataModel {
       // fieldset. An unbound specific focus grants nothing at all, so this must
       // be visible without opening the item. Expendable fetish foci are outside
       // this mechanism entirely and are never "unbound".
-      this._unbound = !this.expendable && this.spellSubtype === "specific" && !this.boundSpellId;
+      const category = this.spellSubtype === "category";
+      this._unbound = !this.expendable && (category ? !this.spellCategory : !this.boundSpellId);
+      if (this._unbound) this._unboundText = category ? "no category chosen" : "no spell bound";
     }
   }
 }

@@ -3959,25 +3959,22 @@ export function focusRemaining(focus = {}) {
 }
 
 /**
- * Is this focus eligible to fuel `spellId` right now?
+ * Is this focus eligible to fuel `spell` right now (SR2E p.137)? A specific focus serves its one bound spell; a
+ * category focus every spell of its category.
  *
  * Expendable (fetish) foci are deliberately excluded: they are consumed by their
  * own spend-and-delete flow, and giving them a REFRESHING counter would turn a
  * single-use item into a permanent one.
  *
  * @param {object} focus - A focus item's system data, plus `type`.
- * @param {string} spellId
+ * @param {{id?:string, category?:string}|string} spell - the spell (a bare id still works for a specific focus)
  * @returns {boolean}
  */
-export function focusEligibleFor(focus = {}, spellId = "") {
-  return focus.focusType === "spell"
-    && !!focus.bonded
-    && !!focus.active
-    && !focus.expendable
-    && focus.spellSubtype === "specific"    // category foci are not implemented
-    && !!focus.boundSpellId
-    && focus.boundSpellId === spellId
-    && focusRemaining(focus) > 0;
+export function focusEligibleFor(focus = {}, spell = "") {
+  const { id = "", category = "" } = typeof spell === "string" ? { id: spell } : (spell ?? {});
+  if (focus.focusType !== "spell" || !focus.bonded || !focus.active || focus.expendable || focusRemaining(focus) <= 0) return false;
+  if (focus.spellSubtype === "category") return !!focus.spellCategory && focus.spellCategory === category;
+  return !!focus.boundSpellId && focus.boundSpellId === id;
 }
 
 /**

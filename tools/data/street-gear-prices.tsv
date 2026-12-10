@@ -175,7 +175,8 @@ High	lifestyle							10000		46
 Luxury	lifestyle							100000		46
 Squatter	lifestyle							100		46
 Streets	lifestyle							0		46
-Spell Focus	focus						4/48 hrs	45000*force	2	254
+Specific Spell Focus	focus						4/48 hrs	45000*force	2	254
+Spell Category Focus	focus						5/48 hrs	75000*force	2	254
 Spirit Focus	focus						4/48 hrs	60000*force	2	254
 Power Focus	focus						6/72 hrs	105000*force	2	254
 Spell Lock	focus						2/48 hrs	45000	2	254

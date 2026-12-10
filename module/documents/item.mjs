@@ -27,6 +27,7 @@ import { isCardResolved } from "../astral-combat.mjs";
 /** A localized roll label (SR2E.RollLabel.*); the English text is the label as it always read. */
 import { RL } from "../util/roll-label.mjs";
 import { controllerOf, gmCall } from "../vehicle-play.mjs";
+import { defenseQueue } from "../spell-defense.mjs";
 import { manualExtras, sensorGunneryTN, vehicleRecoil } from "../rules/vehicle-gunnery-rules.mjs";
 import { isRigger2, r2Option } from "../vehicle-mode.mjs";
 import { subsysLevelOf, NO_BONUS_TN } from "../rules/vehicle-subsystem-rules.mjs";
@@ -1910,20 +1911,23 @@ export class SR2EItem extends Item {
 
     const focusRequests = options.focusDice ?? {};   // { [focusId]: {cast, drain} }
     let focusDice = 0, drainFocusDice = 0;
-    const focusSpends = [];
-    for (const item of actor.items) {
-      if (item.type !== "focus") continue;
-      if (!focusEligibleFor(item.system, this.id)) continue;
-      const req = focusRequests[item.id] ?? {};
-      const { cast, drain, total } = clampFocusAllocation(item.system, req.cast, req.drain);
-      if (!total) continue;
-      focusDice      += cast;
-      drainFocusDice += drain;
-      focusSpends.push({ _id: item.id, "system.spent": (item.system.spent ?? 0) + total });
-    }
-    // Persist consumption before rolling, so a failure mid-roll cannot leave the
-    // dice both spent and unspent.
-    if (focusSpends.length) await actor.updateEmbeddedDocuments("Item", focusSpends);
+    // Persist consumption before rolling, so a failure mid-roll cannot leave the dice both spent and unspent. In the
+    // owner's Spell Defense queue: one focus budget shared with a spell resistance and the refresh, re-read there
+    // (docs/PLAN-spell-category-foci.md 6).
+    if (Object.keys(focusRequests).length) await defenseQueue(actor.uuid, async () => {
+      const focusSpends = [];
+      for (const item of actor.items) {
+        if (item.type !== "focus") continue;
+        if (!focusEligibleFor(item.system, { id: this.id, category: spellCategory })) continue;
+        const req = focusRequests[item.id] ?? {};
+        const { cast, drain, total } = clampFocusAllocation(item.system, req.cast, req.drain);
+        if (!total) continue;
+        focusDice      += cast;
+        drainFocusDice += drain;
+        focusSpends.push({ _id: item.id, "system.spent": (item.system.spent ?? 0) + total });
+      }
+      if (focusSpends.length) await actor.updateEmbeddedDocuments("Item", focusSpends);
+    });
 
     // Base dice for the spell test = Force + totem net modifier + active foci.
     // Totem bonus/penalty dice are treated as part of the Magic Pool at the
