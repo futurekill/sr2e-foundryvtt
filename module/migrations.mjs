@@ -729,7 +729,7 @@ export const MIGRATIONS = [
   },
   {
     version: "0.182.0",
-    // The Grimoire module's Spell Category Focus shipped without its subtype or price (docs/PLAN-spell-category-foci.md
+    // The Grimoire module's Spell Category Focus shipped without its subtype or price (docs/archive/plans/PLAN-spell-category-foci.md
     // 9): copies of it acted as SPECIFIC foci at 0¥. Matched by its exact compendium source, never by name; detected
     // by value, so a re-run changes nothing.
     migrateItem: (source) => grimoireCategoryFocusRepair(source)

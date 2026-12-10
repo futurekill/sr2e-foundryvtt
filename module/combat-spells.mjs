@@ -379,7 +379,7 @@ export async function resistCombatSpell(actor, message) {
   // Any magician with a Magic Pool may add unused dice (p.129); a vehicle has none.
   const mpAvailNow = () => (!vehicle && ["character", "npc"].includes(actor.type)) ? Math.max(0, actor.system.dicePools?.magic?.value ?? 0) : 0;
   const ownAvailNow = () => vehicle ? 0 : defenceBalance(actor);
-  // A combat spell category focus helps to resist (SR2E p.137); never as Spell Defense dice (docs/PLAN-spell-category-foci.md 7).
+  // A combat spell category focus helps to resist (SR2E p.137); never as Spell Defense dice (docs/archive/plans/PLAN-spell-category-foci.md 7).
   // Only against "a spell cast by another magician": never one's own spell (code r1).
   const ownSpell = !!state.casterUuid && normActorUuid(state.casterUuid) === targetKey;
   const fociNow = () => vehicle || ownSpell ? [] : resistFoci(actor);
@@ -439,7 +439,7 @@ export async function resistCombatSpell(actor, message) {
         resolvesAttack: { castTestId, targetActorUuid: targetKey }, closesTests: [castTestId].filter(Boolean) } } }, { keepId: true });
 
     // 3a. Focus dice first: each focus's spend and its receipt in ONE item update; a focus that already carries this
-    // resistance's receipt was spent by an earlier attempt and is not spent again (PLAN-spell-category-foci 7).
+    // resistance's receipt was spent by an earlier attempt and is not spent again (docs/archive/plans/PLAN-spell-category-foci.md 7).
     const foci = await spendResistFoci(actor, rid, ownSpell ? {} : choice.foci ?? {});
     const focusDice = Object.values(foci).reduce((t, f) => t + f.n, 0);
     // 3b. The pool spend and its record in ONE update.
@@ -582,7 +582,7 @@ export async function markSpellResResolved(message) {
     p = { key, rid: claimId(key), castTestId: st.testMessageId, cardId: message.id, actorUuid: target.uuid, targetName: target.name, spellName: st.spellName, orphan: true };
   } else {
     if (p.phase === "done") {
-      // A finished resistance whose focus receipt cleanup was cut short: finish only that (PLAN-spell-category-foci 7).
+      // A finished resistance whose focus receipt cleanup was cut short: finish only that (docs/archive/plans/PLAN-spell-category-foci.md 7).
       const a = fromUuidSync(p.actorUuid);
       if (a && focusReceipts(a, p.rid).length) { await clearFocusReceipts(a, p.rid); return ui.notifications.info("That resistance already finished; its focus receipts are now cleared."); }
       return ui.notifications.info("That resistance already finished.");

@@ -1361,7 +1361,7 @@ export class FocusData extends SR2EDataModel {
       bondedWeaponId: new fields.StringField({ initial: "", blank: true }),
       // ── Spell focus (focusType "spell"), SR2E p.137 ─────────────────────────
       // Two subtypes: a specific focus serves one bound spell; a category focus
-      // every spell of one category (docs/PLAN-spell-category-foci.md). The
+      // every spell of one category (docs/archive/plans/PLAN-spell-category-foci.md). The
       // subtype comes from the compendium entry: the sheet edits it only on an
       // unowned item, so an owned focus never changes price or bonding class.
       spellSubtype: new fields.StringField({ initial: "specific", choices: {

@@ -1913,7 +1913,7 @@ export class SR2EItem extends Item {
     let focusDice = 0, drainFocusDice = 0;
     // Persist consumption before rolling, so a failure mid-roll cannot leave the dice both spent and unspent. In the
     // owner's Spell Defense queue: one focus budget shared with a spell resistance and the refresh, re-read there
-    // (docs/PLAN-spell-category-foci.md 6).
+    // (docs/archive/plans/PLAN-spell-category-foci.md 6).
     if (Object.keys(focusRequests).length) await defenseQueue(actor.uuid, async () => {
       const focusSpends = [];
       for (const item of actor.items) {

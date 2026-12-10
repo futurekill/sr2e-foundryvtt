@@ -1,5 +1,5 @@
 // 0.182.0: the Grimoire module's Spell Category Focus shipped without its subtype or price, so copies of it acted as
-// SPECIFIC foci at 0¥ (docs/PLAN-spell-category-foci.md 9). The repair matches the exact compendium source, never the
+// SPECIFIC foci at 0¥ (docs/archive/plans/PLAN-spell-category-foci.md 9). The repair matches the exact compendium source, never the
 // name, and detects its own work by value. Documents carry every schema default, as `toObject()` gives them
 // (CLAUDE.md: never guard on `=== undefined`).
 import { describe, it, expect } from "vitest";

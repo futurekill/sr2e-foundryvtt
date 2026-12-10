@@ -18018,7 +18018,7 @@ function stubWorldSettings(keys) {
           assert.equal(game.messages.size, n1, "never re-run");
         });
 
-        // A combat spell category focus helps to resist (SR2E p.137; docs/PLAN-spell-category-foci.md 7).
+        // A combat spell category focus helps to resist (SR2E p.137; docs/archive/plans/PLAN-spell-category-foci.md 7).
         const focusOn = async (a, system = {}) => {
           await a.createEmbeddedDocuments("Item", [{ name: "Quench Combat Focus", type: "focus", system: { focusType: "spell",
             spellSubtype: "category", spellCategory: "combat", force: 3, bondingCost: 9, bonded: true, active: true, spent: 0, ...system } }]);

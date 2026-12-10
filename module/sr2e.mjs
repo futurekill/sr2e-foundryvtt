@@ -1518,7 +1518,7 @@ function applyIsExact(item, changes, pend) {
   return foundry.utils.objectsEqual(after, pend.design);
 }
 
-// Spell focus subtype and category (SR2E p.137; docs/PLAN-spell-category-foci.md 3). The subtype is the compendium
+// Spell focus subtype and category (SR2E p.137; docs/archive/plans/PLAN-spell-category-foci.md 3). The subtype is the compendium
 // entry's: an OWNED focus never changes it (that would change its price and bonding class after it was paid for). The
 // category is fixed at bonding. On an unowned item a subtype or Force change re-derives the bonding cost.
 Hooks.on("preUpdateItem", (item, changes, options) => {
