@@ -1032,7 +1032,7 @@
   <div class="form-group">
     <label>Cost:</label>
     {{!-- Authored price: skillsofts price off the Skill Memory Table and
-          per-Rating gear off costPerRating x Rating. --}}
+          per-Rating gear off costPerRating x Rating or its ratingStats row. --}}
     <input type="number" name="system.cost" value="{{authored.cost}}" />
     {{#if costDerived}}<span class="derived-readout" title="After the rating/soft price formula. This is what the ledger charges; the field above is the base you author.">Effective: <strong>{{effective.cost}}¥</strong></span>{{/if}}
   </div>

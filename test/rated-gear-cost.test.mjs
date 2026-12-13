@@ -4,7 +4,7 @@
 // and wrong at every higher rating, which is exactly how these shipped.
 import { describe, it, expect } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
-import { derivedItemCost } from "../module/rules/sr2e-rules.mjs";
+import { derivedItemCost, itemBaseCost, chargenItemCost, purchasePromptFields } from "../module/rules/sr2e-rules.mjs";
 
 const gear = readdirSync("packs-src/gear")
   .filter((f) => f.endsWith(".json"))
@@ -83,6 +83,16 @@ describe("the shipped per-Rating catalogue matches the printed table", () => {
       const s = byName(name).system;
       expect(s.cost, name).toBe(s.costPerRating * Math.max(1, s.rating || 1));
     }
+  });
+});
+
+describe("gear priced by a rating table (a forged credstick, Neo-Anarchists' Guide p.103)", () => {
+  const stick = (rating) => ({ type: "gear", category: "documents", cost: 2000, rating, costPerRating: 0,
+    ratingStats: [{ rating: 4, cost: 8000 }, { rating: 5, cost: 50000 }] });
+
+  it("charges the rating's row, at creation and in play, and asks for the rating when bought", () => {
+    expect([itemBaseCost(stick(4)), itemBaseCost(stick(5)), chargenItemCost({ ...stick(5), quantity: 2 })]).toEqual([8000, 50000, 100000]);
+    expect(purchasePromptFields(stick(4))).toEqual(["rating"]);
   });
 });
 

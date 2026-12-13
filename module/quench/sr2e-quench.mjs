@@ -1528,6 +1528,14 @@ function stubWorldSettings(keys) {
           assert.equal(gear.system.cost, 500, "the authored price, not the frozen 2,000");
         });
 
+        it("gear with a rating table prices by its row, and goes back to what was typed without one", async () => {
+          const stick = await mk({ name: "Quench Credstick", type: "gear", system: { category: "documents", rating: 5, cost: 2000,
+            ratingStats: [{ rating: 1, cost: 2000 }, { rating: 4, cost: 8000 }, { rating: 5, cost: 50000 }] } });
+          assert.equal(stick.system.cost, 50000, "the Rating 5 row (Neo-Anarchists' Guide p.103)");
+          reprepare(stick, { ratingStats: [] });
+          assert.equal(stick.system.cost, 2000, "the authored price, not the frozen 50,000");
+        });
+
         it("a soft re-typed to ordinary gear drops the Skill Memory price AND the Mp", async () => {
           const soft = await mk({ name: "Quench ActiveSoft", type: "gear",
             system: { category: "skillsoft", rating: 4, grantedSkillCategory: "active", cost: 250 } });

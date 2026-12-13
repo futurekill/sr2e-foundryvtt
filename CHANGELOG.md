@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.183.0 — 2026-12-12
+
+### Added
+- **Gear can have a rating table** (one price per rating), as rated cyberware has. The Buy dialog asks for the rating,
+  and changing it on a bought item charges or refunds the difference. Used by the Neo-Anarchists' Guide module 0.5.0.
+
+### Removed
+- **Fake SIN and Fake License.** They cited core p.249, which prints neither; no page of the core book does. A false
+  identity is now the **Forged Credstick and ID (Fake SIN)** in the Neo-Anarchists' Guide module (p.103), priced by its
+  Rating. No book on hand prints a price for a fake license. Copies already on a character stay, with their picture.
+
 ## 0.182.1 — 2026-12-12
 
 ### Fixed

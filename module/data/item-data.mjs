@@ -12,7 +12,7 @@ import { limbIdentity, resolveLimbType, sourceOf } from "../rules/limb-rules.mjs
 import { limbOptionPrice } from "../rules/limb-stats.mjs";
 import { QUALITY_RULES, qualityRule } from "../rules/quality-rules.mjs";
 import { wareRule, eyeReports, ceil2 } from "../rules/ware-rules.mjs";
-import { skillsoftMemory, skillTiersFromAllocation, languageSkillRatings, effectiveBodyCost, derivedItemCost, wareEssence, strengthMinWeaponStats, focusRemaining, adeptPowerKey, adeptPowerCost, adeptCostNeedsActor } from "../rules/sr2e-rules.mjs";
+import { skillsoftMemory, skillTiersFromAllocation, languageSkillRatings, effectiveBodyCost, derivedItemCost, ratedCost, wareEssence, strengthMinWeaponStats, focusRemaining, adeptPowerKey, adeptPowerCost, adeptCostNeedsActor } from "../rules/sr2e-rules.mjs";
 
 /**
  * Parse a drain code string into { modifier, level, levelFromWound }.
@@ -1007,6 +1007,15 @@ export class GearData extends SR2EDataModel {
       // the sheet derives cost = costPerRating x rating. Left 0, the flat `cost`
       // is used exactly as before.
       costPerRating: new fields.NumberField({ initial: 0, min: 0 }),
+      // A price that changes by rating band (a forged credstick, Neo-Anarchists' Guide p.103): one row per rating,
+      // as rated cyberware. `costPerRating` wins when both are set.
+      ratingStats: new fields.ArrayField(
+        new fields.SchemaField({
+          rating: new fields.NumberField({ integer: true, initial: 1, min: 1 }),
+          cost:   new fields.NumberField({ initial: 0, min: 0 })
+        }),
+        { initial: [] }
+      ),
 
       // Skillsoft (category === "skillsoft"): a chip run through a chipjack +
       // Skillwires that grants a skill at its Rating while slotted (SR2E p.243).
@@ -1064,8 +1073,9 @@ export class GearData extends SR2EDataModel {
     // `_source.cost` too, so this is also what the nuyen ledger just charged.
     // `mp` is DELETED rather than restored: unlike cost it is not a schema field,
     // it is a pure derived readout that only a skillsoft has.
+    // A rating table prices by its row; without one this is the authored cost.
     else {
-      this.cost = this._source.cost;
+      this.cost = ratedCost(this.ratingStats, this.rating, this._source.cost);
       delete this.mp;
     }
   }

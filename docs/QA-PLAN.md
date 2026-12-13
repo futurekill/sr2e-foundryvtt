@@ -678,6 +678,9 @@ Setting **VR2.0 utility options** on (world, reload), Matrix ruleset VR2.0.
       token gets relinked by the 0.9.8 migration (spending Karma on a dragged
       token now updates the sidebar actor — see the recurring gotcha above).
 
+## 17h. Fake papers (0.183.0)
+- [ ] SR2E Gear has no Fake SIN or Fake License; a character who owned one still has it, with its picture.
+
 ## 17a. Contacts & Enemies (v0.13.0)
 - [ ] Character sheet → **Contacts** tab shows two sections: **Contacts** (allies)
       and **Enemies**, each with its own count + add button.
