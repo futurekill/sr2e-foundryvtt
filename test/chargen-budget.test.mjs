@@ -35,7 +35,14 @@ describe("chargen prerequisites", () => {
     expect(chargenExtrasCost([c("contact"), c("contact"), c("contact")])).toBe(5000);
     expect(chargenExtrasCost([c("buddy")])).toBe(10000);
     expect(chargenExtrasCost([c("gang"), c("follower")])).toBe(250000);
-    expect(chargenExtrasCost([c("enemy"), c("friend")])).toBe(0);
+    expect(chargenExtrasCost([c("enemy")])).toBe(0);
+  });
+
+  it("a friend for life is a Level 1 contact, free or bought, raised for 10,000¥ (Companion p.62)", () => {
+    const c = (contactType) => ({ contactType });
+    expect(chargenExtrasCost([c("contact"), c("friend")])).toBe(10000);
+    expect(chargenExtrasCost([c("contact"), c("contact"), c("friend")])).toBe(15000);
+    expect(chargenExtrasCost([c("friend")], 0)).toBe(15000);   // a shapeshifter has no free contact to raise
   });
 
   it("a shapeshifter gets no free contacts (Companion p.38): its first contact costs 5,000¥; it starts with Karma Pool 1 (R10)", async () => {

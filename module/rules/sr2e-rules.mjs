@@ -1565,14 +1565,14 @@ export const CHARGEN_RESOURCE_TYPES = ["weapon", "armor", "gear", "ammo", "cyber
 /**
  * Cost of Extras (SR2E p.46): every character starts with two free contacts (p.43) — a shapeshifter none (Companion
  * p.38: `freeContacts` 0); each further contact is 5,000¥,
- * a buddy 10,000¥ (one at creation, p.43), a gang or tribe 50,000¥ (p.44), followers 200,000¥ (p.44). Friends and
- * enemies (the Companion's tiers) are not bought here.
+ * a buddy 10,000¥ (one at creation, p.43), a gang or tribe 50,000¥ (p.44), followers 200,000¥ (p.44). A friend for
+ * life is a Level 1 contact (free or bought) raised to Level 3 for 10,000¥ (Companion p.62). Enemies are not bought.
  * @param {{contactType?:string}[]} contacts - the character's contact items' data
  * @returns {number} nuyen
  */
 export function chargenExtrasCost(contacts = [], freeContacts = 2) {
   const n = (t) => contacts.filter(c => (c?.contactType ?? "contact") === t).length;
-  return Math.max(0, n("contact") - freeContacts) * 5000 + n("buddy") * 10000 + n("gang") * 50000 + n("follower") * 200000;
+  return Math.max(0, n("contact") + n("friend") - freeContacts) * 5000 + (n("buddy") + n("friend")) * 10000 + n("gang") * 50000 + n("follower") * 200000;
 }
 
 /** The Allergy and Severity Table (SR2E p.46): the bonus each grants, by category. */

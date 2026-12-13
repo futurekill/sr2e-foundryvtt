@@ -690,6 +690,8 @@ Setting **VR2.0 utility options** on (world, reload), Matrix ruleset VR2.0.
 - [ ] Open a contact item sheet → Type dropdown lists Contact / Buddy / **Friend
       For Life** / Follower / **Enemy**; changing to Enemy moves it to the Enemies
       section on the actor sheet.
+- [ ] In creation, with two contacts, change one to **Friend For Life**: Resources spent rises by 10,000¥ (Companion
+      p.62); add a third contact: 5,000¥ more.
 - [ ] Import the **Contacts** compendium — the 6 enemy archetypes (Vengeful
       Ex-Employer, Rival Shadowrunner, Corp Security Chief, Gang Lieutenant,
       Bounty Hunter, Jilted Fixer) drop in as enemies.

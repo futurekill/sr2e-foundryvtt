@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.182.1 — 2026-12-12
+
+### Fixed
+- **A Friend For Life was free at creation.** The creation budget now charges 10,000¥ to raise a contact to Level 3
+  (Shadowrun Companion p.62: 3,000¥ + 7,000¥). It uses one of the two free contacts; with none left, the contact itself
+  costs 5,000¥ more. A character still in creation with a Friend For Life shows more Resources spent.
+
 ## 0.182.0 — 2026-12-10
 
 ### Added
