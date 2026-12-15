@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.183.1 — 2026-12-14
+
+### Fixed
+- **Spurs did the wrong damage.** Spurs and Retractable Spurs did (Str+2)M and (Str+2)L; the core melee table (p.101)
+  prints **(Str)M** for both. The Cybertechnology module's spurs, and its oral spur ("treat as a cyberspur"), are fixed
+  in its own release.
+- **Spurs and hand razors rolled Armed Combat.** Unarmed Combat governs implant weapons (core p.70).
+- **Defending in melee with a weapon always rolled Armed Combat.** It now rolls the weapon's own skill, as its attack
+  does: a spur, hand razor or hand blade defends with Unarmed Combat.
+- Copies already in a world are corrected when it loads, field by field, only while a field still holds the old value:
+  a GM's edit stays.
+
 ## 0.183.0 — 2026-12-12
 
 ### Added

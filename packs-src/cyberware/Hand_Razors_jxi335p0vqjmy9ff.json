@@ -26,7 +26,7 @@
     "notes": "SR2E p.246 (table p.261). Fixed finger blades — (Str)L damage. Essence .1, 4,500¥.",
     "isWeapon": true,
     "weaponType": "melee",
-    "skill": "armed combat",
+    "skill": "unarmed_combat",
     "damageType": "physical",
     "reach": 0,
     "damageCode": "(Str)L",

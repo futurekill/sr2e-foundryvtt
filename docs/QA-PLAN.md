@@ -678,6 +678,11 @@ Setting **VR2.0 utility options** on (world, reload), Matrix ruleset VR2.0.
       token gets relinked by the 0.9.8 migration (spending Karma on a dragged
       token now updates the sidebar actor — see the recurring gotcha above).
 
+## 17i. Implant blades (0.183.1)
+- [ ] In a world from 0.183.0 with a character holding a Retractable Spur and Hand Razors: after the update, the spur
+      reads (Str)M and both roll Unarmed Combat. A spur whose damage the GM had changed keeps the GM's value.
+- [ ] Defend against a melee attack choosing the spur: the defense rolls Unarmed Combat; choosing a sword, Armed Combat.
+
 ## 17h. Fake papers (0.183.0)
 - [ ] SR2E Gear has no Fake SIN or Fake License; a character who owned one still has it, with its picture.
 

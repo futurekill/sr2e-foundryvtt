@@ -23,13 +23,13 @@
       "initiativeDice": 0
     },
     "ratingStats": [],
-    "notes": "SR2E p.246 (table p.261). Retractable forearm blade — (Str+2)L damage. Essence .3, 11,500¥.",
+    "notes": "SR2E p.246 (table p.261). Retractable forearm blade, or three smaller blades on the back of the hand — (Str)M damage (melee table, p.101). Essence .3, 11,500¥.",
     "isWeapon": true,
     "weaponType": "melee",
-    "skill": "armed combat",
+    "skill": "unarmed_combat",
     "damageType": "physical",
     "reach": 0,
-    "damageCode": "(Str+2)L",
+    "damageCode": "(Str)M",
     "citation": {
       "book": "sr2",
       "page": "261"

@@ -2021,11 +2021,12 @@ export class SR2EActor extends Actor {
       && i.system.weaponType === "melee" && weaponUsable(this.type, this.system, i.system))) {
       return ui.notifications.warn(`${this.name} fights with its natural weapons in this form.`);
     }
-    const skillKey = weapon
-      ? "armed_combat"
-      : "unarmed_combat";
+    // The weapon's own skill first, as its attack resolves it (item.mjs): an implant weapon defends with Unarmed Combat
+    // (core p.70); then a melee weapon's type default, Armed Combat.
     const normalize = s => s.toLowerCase().replace(/[\s/()]+/g, "_").replace(/_+/g, "_").replace(/^_|_$/g, "");
-    const skillItem = this.items.find(i => i.type === "skill" && normalize(i.name) === skillKey);
+    const skillKeys = weapon ? [normalize(weapon.system.skill ?? ""), "armed_combat"].filter(Boolean) : ["unarmed_combat"];
+    const skillItem = skillKeys.map(k => this.items.find(i => i.type === "skill" && normalize(i.name) === k)).find(Boolean);
+    const skillKey = skillItem ? normalize(skillItem.name) : (skillKeys.find(k => CONFIG.SR2E.activeSkills[k]) ?? "armed_combat");   // defaulting and the reflex recorder
     const rating = skillItem?.system?.rating ?? 0;
 
     // Defending in melee is a skill test, so it earns the same passive dice as

@@ -733,8 +733,35 @@ export const MIGRATIONS = [
     // 9): copies of it acted as SPECIFIC foci at 0¥. Matched by its exact compendium source, never by name; detected
     // by value, so a re-run changes nothing.
     migrateItem: (source) => grimoireCategoryFocusRepair(source)
+  },
+  {
+    version: "0.183.1",
+    // Spurs shipped as (Str+2)M / (Str+2)L and the core implant blades on Armed Combat; core p.101 prints Spurs (Str)M,
+    // and Unarmed Combat governs implant weapons (core p.70). Matched by name, detected by the exact shipped value, so a
+    // GM's edit stays and a re-run changes nothing.
+    migrateItem: (source) => implantBladeRepair(source)
   }
 ];
+
+/** 0.183.1: name → the shipped damage code that was wrong (core p.101 prints Spurs (Str)M; the oral spur is "a cyberspur"). */
+const SPUR_DAMAGE = { "Spur": "(Str+2)M", "Retractable Spur": "(Str+2)L", "Oral Spur": "(Str+2)M" };
+const IMPLANT_BLADES = new Set(["Spur", "Retractable Spur", "Hand Razors", "Retractable Razors"]);
+const SPUR_NOTES = {
+  "SR2E p.249. Narrow blade anchored to bone. Non-retractable. (STR+2)M damage. Essence 0.1.":
+    "SR2E p.249. Narrow blade anchored to bone. Non-retractable. (Str)M damage (melee table, p.101). Essence 0.1.",
+  "SR2E p.246 (table p.261). Retractable forearm blade — (Str+2)L damage. Essence .3, 11,500¥.":
+    "SR2E p.246 (table p.261). Retractable forearm blade, or three smaller blades on the back of the hand — (Str)M damage (melee table, p.101). Essence .3, 11,500¥."
+};
+
+/** 0.183.1: the repair for a spur or hand razor copy, or null when nothing needs it. */
+export function implantBladeRepair(source) {
+  if (source?.type !== "cyberware" || source.system?.isWeapon !== true) return null;
+  const s = source.system, u = {};
+  if (Object.hasOwn(SPUR_DAMAGE, source.name) && s.damageCode === SPUR_DAMAGE[source.name]) u["system.damageCode"] = "(Str)M";
+  if (IMPLANT_BLADES.has(source.name) && s.skill === "armed combat") u["system.skill"] = "unarmed_combat";
+  if (/Spur$/.test(source.name) && Object.hasOwn(SPUR_NOTES, s.notes ?? "")) u["system.notes"] = SPUR_NOTES[s.notes];
+  return Object.keys(u).length ? u : null;
+}
 
 /** The Grimoire Spell Category Focus's compendium source (sr2e-grimoire packs-src/grim-foci). */
 export const GRIMOIRE_CATEGORY_FOCUS = "Compendium.sr2e-grimoire.grim-foci.Item.f5425a0b32941f88";
