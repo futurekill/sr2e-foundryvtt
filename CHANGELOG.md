@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.184.0 — 2026-12-18
+
+### Added
+- **Luck roll** (table house rule): a dice icon next to Karma Pool in the character sheet header rolls the
+  character's Karma Pool rating in dice against a target number the table names. It spends no Karma and takes no
+  wound or other character modifiers.
+
 ## 0.183.2 — 2026-12-18
 
 ### Fixed

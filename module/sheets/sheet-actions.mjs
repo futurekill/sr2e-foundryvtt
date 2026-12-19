@@ -29,6 +29,7 @@ import { areaDocs } from "../areas.mjs";
 import { startRitual } from "../ritual.mjs";
 import { matrixQueue, sessionHost, connJackpoint } from "../jackpoints.mjs";
 import { isVR2, utilityOptionsOn, topologyOn } from "../vr2-mode.mjs";
+import { RL } from "../util/roll-label.mjs";
 import { vr2MatrixAttack, vr2LeaveMatrix, vr2EnterMatrix, liveSession, vr2Maneuver, vr2BuildImprovised,
   vr2Redetect, releaseSuppressed, vr2Medic, vr2SwapMemory, vr2ScanIcon, vr2DisconnectToGrid, currentPlace, topoSnapshot, knownPlaces, mappedHubs, satOf, vr2LocateSatellite } from "../vr2.mjs";
 import { reachable } from "../rules/vr2-grids.mjs";
@@ -4790,6 +4791,21 @@ const SHARED_ACTIONS = {
    * the Bio tab's own field: this doesn't guess whether a change is an award or a correction.
    * @this {ApplicationV2}
    */
+  /**
+   * Luck roll (table house rule, not in the book): the character's Karma Pool rating in dice against a TN the
+   * table names. Spends nothing; no character modifiers (tnPolicy "equipment"), so the TN is exactly the one typed.
+   * @this {ApplicationV2}
+   */
+  rollKarmaLuck: async function(event) {
+    event.preventDefault();
+    const actor = this.document;
+    const dice = actor.system.karma?.poolMax ?? 0;
+    if (dice < 1) return ui.notifications.warn(game.i18n.localize("SR2E.KarmaLuck.NoPool"));
+    const opts = await promptRollOptions(actor, { showPools: false, baseDice: 0 });
+    if (!opts) return;
+    return actor.rollSuccessTest(dice, opts.tn, { label: RL("KarmaLuck"), tnPolicy: "equipment",
+      miscDice: opts.miscDice, miscLabel: opts.miscLabel });
+  },
   editKarma: async function(event, target) {
     const actor = this.document;
     const pick = await amountDialog(`${actor.name}: Good Karma`, actor.system.karma.current, "");

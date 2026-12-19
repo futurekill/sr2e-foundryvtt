@@ -71,6 +71,7 @@ and any **red console errors**. File them wherever the group tracks issues
 - [ ] From a success-test chat card, **buy dice / reroll failures / avoid disaster / buy success**.
 - [ ] Karma Pool decrements; **buy-success** spends are permanent.
 - [ ] A player cannot spend another character's Karma (ownership enforced).
+- [ ] **Luck roll (0.184.0):** the dice icon next to Karma Pool rolls the pool RATING (not what's left) vs the typed TN, labelled "Luck (Karma Pool)"; Karma Pool, spent and drawn don't change; a wounded character's TN is unchanged.
 
 ## 3a. Team Karma Pool (SR2E p.246)
 - [ ] The shared **Team Karma Pool** is visible to players (UI/macro readout reflects the world setting).
