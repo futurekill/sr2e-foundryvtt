@@ -15,7 +15,7 @@ import { gmCall, gmOp, isPoolClient, adjustStress, r2SpeedOf, spendPosition, set
 import { enqueueAttack } from "./engagement.mjs";
 import { closeTestForKarma } from "./karma.mjs";
 import { defenseQueue } from "./spell-defense.mjs";
-import { chaseOf, findEntry, findAboard, activeChases, actionOf, poolsLocked, chaseUnion, actingActorOf, operatorOf } from "./chase-state.mjs";
+import { chaseOf, findEntry, findAboard, activeChases, actionOf, poolsLocked, poolsLockedIn, poolLockMessage, chaseUnion, actingActorOf, operatorOf } from "./chase-state.mjs";
 import * as RCN from "./rc-net.mjs";
 import { dronePerceptionDice } from "./rules/drone-rules.mjs";
 import { isRigger2 } from "./vehicle-mode.mjs";
@@ -55,6 +55,7 @@ const owns = (user, uuid) => {
 };
 /** The active player who owns this actor (its pool writer), else null (the GM writes). */
 const playerWriter = (actor) => game.users.find(u => u.active && !u.isGM && actor?.testUserPermission(u, "OWNER")) ?? null;
+export const playerWriterOf = playerWriter;
 
 /* ── Vehicle statistics, stamps and the Maneuver Score ───────────────────────────────────────────────────────── */
 
@@ -662,7 +663,7 @@ async function cancelAck({ combatId, aid, spent = 0 }) {
  */
 export function spendChase(actor, n, combatId, aid) {
   return defenseQueue(actor.uuid, async () => {
-    if (poolsLocked(actor)) throw new Error("The Combat Turn is changing — try again in a moment.");
+    if (poolsLocked(actor)) throw new Error(poolLockMessage(actor));
     const ledger = actor.getFlag("sr2e", "chaseSpend") ?? {};
     const prior = ledger[aid];
     if (prior === "void") return 0;
@@ -722,9 +723,12 @@ async function gmPass(combat, r = null) {
 }
 
 /** GM: refresh this actor once for `receipt` through its pool writer. True when done; false when a player owes it. */
+/** Quench seam (docs/archive/plans/PLAN-round-refresh-retry.md tests): a stand-in player writer, so the real emit path runs. */
+export const refreshSeam = { writer: null };
+
 export async function requestRefresh(actor, receipt, combatId) {
   if (actor.getFlag("sr2e", "poolRefresh") === receipt) return true;
-  const writer = playerWriter(actor);
+  const writer = refreshSeam.writer ?? playerWriter(actor);
   if (!writer) { await actor.refreshDicePools({ receipt }); return true; }
   game.socket.emit("system.sr2e", { type: "chaseWriter", op: "refresh", to: writer.id, actorUuid: actor.uuid, receipt, combatId });
   return false;
@@ -1069,6 +1073,10 @@ export function registerChase() {
   gmOp("chaseResolve", resolve);
   gmOp("chaseCancel", cancel);
   gmOp("chaseCancelAck", cancelAck);
+  gmOp("combatStart", ({ combatId }, user) => {
+    if (!user.isGM) throw new Error("GM only");
+    return game.combats.get(combatId)?.startCombat().then(() => true);
+  });
   gmOp("roundResume", ({ combatId }) => { game.combats.get(combatId)?.resumeRound?.(); return true; });
   gmOp("roundAdvance", ({ combatId, from }, user) => {
     const combat = combatOf(combatId);
@@ -1082,6 +1090,7 @@ export function registerChase() {
     for (const combat of game.combats.contents) {
       if (hasChase(combat)) gmPass(combat).catch(err => console.error("SR2E | chase pass", err));
       if (combat.getFlag("sr2e", "roundTransition")) combat.resumeRound();
+      else if (combat.startPending) combat.startCombat().catch(err => console.error("SR2E | combat start", err));
     }
   };
   Hooks.once("ready", pass);
@@ -1103,8 +1112,32 @@ export function registerChase() {
       }
     }
   });
-  // A writer who left: the GM now writes their pools, so waiting acks and refreshes can finish.
-  Hooks.on("userConnected", (u, connected) => { if (!connected) pass(); });
+  // A writer who left: the GM now writes their pools, so waiting acks and refreshes can finish. A GM who joins may
+  // be the new active GM, and a round change only resumes on the active GM (docs/archive/plans/PLAN-round-refresh-retry.md §5).
+  Hooks.on("userConnected", (u, connected) => { if (!connected || u.isGM) pass(); });
+  // §4: any combat with a round change underway shows the GM a "Resume round change" button (every ruleset), and a
+  // GM loading the world hears about one that is locking pools, even in a combat nobody is viewing.
+  Hooks.on("renderCombatTracker", (app, html) => {
+    const combat = app.viewed ?? game.combat;
+    if (!game.user.isGM || !combat?.getFlag("sr2e", "roundTransition")) return;
+    const root = html instanceof HTMLElement ? html : html?.[0];
+    const header = root?.querySelector(".combat-tracker-header, header");
+    if (!header || header.querySelector(".sr2e-round-resume")) return;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "sr2e-round-resume";
+    btn.innerHTML = `<i class="fas fa-rotate-right"></i> Resume round change`;
+    btn.title = `The Combat Turn change is waiting at "${combat.getFlag("sr2e", "roundTransition").stage}"; pool dice are refused until it finishes`;
+    btn.addEventListener("click", () => chaseResume(combat).catch(notify));
+    header.append(btn);
+  });
+  Hooks.once("ready", () => {
+    if (!game.user.isGM) return;
+    const stuck = game.combats.contents.filter(poolsLockedIn);
+    if (!stuck.length) return;
+    const list = stuck.map(c => `${c.name || c.id} (${c.scene?.name ?? "no scene"}, round ${c.round}, at "${c.getFlag("sr2e", "roundTransition").stage}")`).join("; ");
+    ui.notifications.warn(`SR2E | A Combat Turn change is unfinished, so pool dice are refused for its combatants: ${list}. View that encounter and use "Resume round change" in the combat tracker.`, { permanent: true });
+  });
 }
 
 /** The GM records a published card now, closing it to Karma (the panel's "Apply now"; an explicit override). */

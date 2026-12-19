@@ -87,10 +87,34 @@ export const poolsLockedIn = (combat) => LOCKED.has(combat?.getFlag?.("sr2e", "r
 
 /** Pool spends are refused for a participant of a combat whose turn is changing (3.0 step 5). */
 export function poolsLocked(actor) {
+  return lockingCombats(actor).length > 0;
+}
+
+/** Every combat whose staged round change locks this actor's pools (docs/archive/plans/PLAN-round-refresh-retry.md §1). */
+export function lockingCombats(actor) {
   const uuid = actor?.uuid;
-  if (!uuid) return false;
-  return (game.combats?.contents ?? []).some(c => poolsLockedIn(c)
+  if (!uuid) return [];
+  return (game.combats?.contents ?? []).filter(c => poolsLockedIn(c)
     && (c.combatants.some(cb => cb.actor?.uuid === uuid) || chaseUnion(chaseOf(c)).includes(uuid)));
+}
+
+const lockLogged = new Set();
+/**
+ * The refusal text for a locked pool spend, logging (once per combat/stage/round/actor on this client) which
+ * combat and stage hold the lock, so a stuck round change can be diagnosed (§1).
+ */
+export function poolLockMessage(actor) {
+  const locks = lockingCombats(actor);
+  for (const c of locks) {
+    const lt = c.getFlag("sr2e", "roundTransition");
+    const key = `${c.id}:${lt.stage}:${lt.to}:${actor.uuid}`;
+    if (lockLogged.has(key)) continue;
+    lockLogged.add(key);
+    const receipt = `${c.id}:${lt.to}`;
+    console.warn(`SR2E | pools locked for ${actor.uuid} by combat ${c.id} (${c.scene?.name ?? "no scene"}) round ${c.round} stage ${lt.stage}, receipt ${receipt}, has it: ${actor.getFlag("sr2e", "poolRefresh") === receipt}`);
+  }
+  const t = locks[0]?.getFlag("sr2e", "roundTransition");
+  return `The Combat Turn is changing${t ? ` (${t.stage})` : ""} — try again in a moment. If it doesn't clear, the GM can use "Resume round change" in the combat tracker.`;
 }
 
 /** A chase action / slot record by id (3.0), or null. */

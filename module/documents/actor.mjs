@@ -61,7 +61,7 @@ import { damageBoxes as boxesForLevel, systemOperationTN, escalateAlert, netToSt
 
 /** A localized roll label (SR2E.RollLabel.*); the English text is the label as it always read. */
 import { RL, AL } from "../util/roll-label.mjs";
-import { poolsLocked, drivenEntry, findEntry, findAboard } from "../chase-state.mjs";
+import { poolsLocked, poolLockMessage, drivenEntry, findEntry, findAboard } from "../chase-state.mjs";
 import { ccssKarmaOnly, CCSS_KARMA_ONLY, deckerInRiggerCombat } from "../rc-net.mjs";
 import { r2VehicleHit, terrainControlCap, passengerShotPower } from "../rules/vehicle-combat-rules.mjs";
 import { spendStep } from "../vehicle-damage.mjs";
@@ -560,7 +560,7 @@ export class SR2EActor extends Actor {
     if (threatMode) options = { ...options, poolDice: {}, paidPoolDice: {} };
     // A staged round change is refreshing this actor's pools: a spend now would be wiped (docs/archive/plans/PLAN-vehicles-phase2.md 3.0).
     if (Object.values(options.poolDice ?? {}).some(n => n > 0) && poolsLocked(this)) {
-      ui.notifications.warn("SR2E | The Combat Turn is changing — try again in a moment.");
+      ui.notifications.warn(`SR2E | ${poolLockMessage(this)}`);
       return null;
     }
     // A security rigger assuming the body of a CCSS has the Karma Pool only (Rigger 2 p.78; 5d).

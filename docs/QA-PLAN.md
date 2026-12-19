@@ -71,6 +71,7 @@ and any **red console errors**. File them wherever the group tracks issues
 - [ ] From a success-test chat card, **buy dice / reroll failures / avoid disaster / buy success**.
 - [ ] Karma Pool decrements; **buy-success** spends are permanent.
 - [ ] A player cannot spend another character's Karma (ownership enforced).
+- [ ] **Round change retry (0.184.1), two clients (GM + player):** start a combat; on the player's client, block the socket before Next Round (DevTools → Network → offline for ~5 s), then reconnect: the GM console logs "re-sending (n/5)" and the turn finishes on its own. Keep the player offline past ~20 s: one GM whisper names the player; **Resume round change** shows in the tracker; after the player reloads, Resume finishes the turn. A second GM pressing Next Round: the active GM runs it.
 - [ ] **Luck roll (0.184.0):** the dice icon next to Karma Pool rolls the pool RATING (not what's left) vs the typed TN, labelled "Luck (Karma Pool)"; Karma Pool, spent and drawn don't change; a wounded character's TN is unchanged.
 
 ## 3a. Team Karma Pool (SR2E p.246)

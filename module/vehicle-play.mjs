@@ -16,7 +16,7 @@ import { resolveBarrier } from "./rules/sr2e-rules.mjs";
 import { r2Speed, engineFailureStress, permanentStress, repairQuote, repairHours, drivingTN, stressDice, ruleOfOne, drivingStressOutcome, overhaul } from "./rules/vehicle-r2-rules.mjs";
 import { takeoffLanding, ltProfileOf, hasLegs, legsRunning } from "./rules/vehicle-ops-rules.mjs";
 import { isRigger2, vehicleQuality, r2Option } from "./vehicle-mode.mjs";
-import { poolsLocked, actionOf, chaseDriverUuid, findEntry } from "./chase-state.mjs";
+import { poolsLocked, poolLockMessage, actionOf, chaseDriverUuid, findEntry } from "./chase-state.mjs";
 import { brRound, installTime } from "./rules/vehicle-custom.mjs";
 import { stressPatch, mechanicLabour } from "./rules/vehicle-overhead-rules.mjs";
 import { SR2ESuccessRoll } from "./dice/sr2e-roll.mjs";
@@ -279,12 +279,11 @@ export function passengerButton({ power, level, key, mode = "impact", poolOk = f
 
 /* ── Control Pool spends (plan Part 1 #6, #7) ─────────────────────────────────────────────────────────────────── */
 
-const TURN_CHANGING = "The Combat Turn is changing — try again in a moment.";
 
 /** Debit up to `n` dice of a pool on this client, in the actor's one pool queue; returns what was debited. */
 export function spendPool(actor, key, n) {
   return defenseQueue(actor.uuid, async () => {
-    if (poolsLocked(actor)) throw new Error(TURN_CHANGING);
+    if (poolsLocked(actor)) throw new Error(poolLockMessage(actor));
     if (RC.ccssKarmaOnly(actor)) throw new Error(RC.CCSS_KARMA_ONLY);
     const pool = actor.system.dicePools?.[key];
     const d = Math.max(0, Math.min(Math.floor(Number(n) || 0), pool?.value ?? 0));
@@ -303,7 +302,7 @@ export function spendPool(actor, key, n) {
 export function spendPosition(rigger, n, testId = foundry.utils.randomID(12), { combatId = null, round = null } = {}) {
   const c = combatId ? game.combats.get(combatId) : game.combat;
   return defenseQueue(rigger.uuid, async () => {
-    if (poolsLocked(rigger)) throw new Error(TURN_CHANGING);
+    if (poolsLocked(rigger)) throw new Error(poolLockMessage(rigger));
     if (RC.ccssKarmaOnly(rigger)) throw new Error(RC.CCSS_KARMA_ONLY);
     const rnd = round ?? c?.round;
     const cur = rigger.getFlag("sr2e", "positionReserve");

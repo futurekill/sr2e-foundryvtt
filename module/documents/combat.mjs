@@ -18,26 +18,82 @@ import { processCombatBoundary, postCountCards } from "../elementals.mjs";
 import { nextPhaseSeq, enqueueAttack } from "../engagement.mjs";
 import { gmCall } from "../vehicle-play.mjs";
 import { chaseOf, chaseUnion } from "../chase-state.mjs";
-import { chaseCloseStage, chaseOpenStage, requestRefresh, hasChase } from "../chase.mjs";
+import { chaseCloseStage, chaseOpenStage, requestRefresh, hasChase, playerWriterOf } from "../chase.mjs";
 import { missileCloseStage } from "../vehicle-missiles.mjs";
+
+/**
+ * A round change waiting on players' pool refreshes re-sends them (docs/archive/plans/PLAN-round-refresh-retry.md §2): one timer
+ * per combat on the active GM, `max` resends `ms` apart, then one GM card. `ms` is a Quench seam.
+ */
+export const ROUND_RETRY = { ms: 4000, max: 5 };
+const retries = new Map();   // combatId → { to, n, timer, carded }
+export function clearRoundRetry(combatId) {
+  const r = retries.get(combatId);
+  if (r?.timer) clearTimeout(r.timer);
+  retries.delete(combatId);
+}
+/** Quench: the resends made so far for a combat's waiting round change. */
+export const roundRetryCount = (combatId) => retries.get(combatId)?.n ?? 0;
+// A client that stops being the active GM drops its timers (§2b); a deleted combat drops its own.
+Hooks.on("userConnected", () => { if (!game.users.activeGM?.isSelf) for (const id of [...retries.keys()]) clearRoundRetry(id); });
+Hooks.on("deleteCombat", (combat) => clearRoundRetry(combat.id));
+
+/** Thrown inside a round change when this client is no longer allowed to write it; the flag stays, resumable. */
+class RoundStopped extends Error {}
+
+const gmWhisper = (content) => ChatMessage.create({ whisper: ChatMessage.getWhisperRecipients("GM").map(u => u.id), content });
 
 export class SR2ECombat extends Combat {
 
   /** @override Roll initiative for the living who haven't rolled, then begin. */
   async startCombat() {
+    // Only the active GM starts and runs a round change (docs/archive/plans/PLAN-round-refresh-retry.md §2b): another GM hands
+    // the whole start over before writing anything. Starts are serialized per combat; a second one is a no-op.
+    if (!game.users.activeGM?.isSelf) return gmCall("combatStart", { combatId: this.id });
+    return enqueueAttack(`start:${this.id}`, () => this._start());
+  }
+
+  /** @private */
+  async _start() {
+    const check = () => { if (!game.users.activeGM?.isSelf || game.combats.get(this.id) !== this) throw new RoundStopped(); };
+    try {
+      check();
+      // A start cut off by a GM change is `starting` without `opened`: finish it. Anything else already started
+      // (opened, or started before 0.184.1 with neither flag) is done.
+      if (this.started && !this.startPending) return this;
+      if (!this.started) await this._startCore(check);
+      check();
+      // Don't trust super's turn pointer (it can land on a corpse): point at the
+      // highest living total, or clear it if nobody can act.
+      await this._pointAtFirstLiving();
+      check();
+      // SR2E p.84: all Dice Pools are full at the first step of the first Combat Turn of an encounter (unless
+      // auto-refresh is off), plus a chase's drivers, passengers and pedestrians; then the chase opens round 1.
+      // `opened` lands in the SAME update, so a start is either fully opened or resumable.
+      await this.update({ "flags.sr2e.roundTransition": { from: 0, to: 1, seq: this.getFlag("sr2e", "boundarySeq") ?? 0, stage: "refreshing", start: true },
+        "flags.sr2e.opened": true });
+    } catch (err) {
+      if (err instanceof RoundStopped) return this;
+      throw err;
+    }
+    return this.advanceRound(0);
+  }
+
+  /** A start that began (`starting`) but never wrote its opening (`opened`). */
+  get startPending() { return !!this.getFlag("sr2e", "starting") && !this.getFlag("sr2e", "opened"); }
+
+  /** @private The start's writes before the opening: clear the defeated, roll the unrolled, begin. */
+  async _startCore(check) {
+    await this.setFlag("sr2e", "starting", true);
+    check();
     // Clear stale initiative on the defeated so a corpse can't sort first and
     // capture the opening turn; roll only for the living who haven't rolled.
     await this._clearDefeatedInitiative();
+    check();
     const unrolled = this.combatants.filter(c => !c.isDefeated && !c.heldOut && c.initiative === null).map(c => c.id);
     if (unrolled.length) await this.rollInitiative(unrolled, { updateTurn: false });
+    check();
     await super.startCombat();
-    // Don't trust super's turn pointer (it can land on a corpse): point at the
-    // highest living total, or clear it if nobody can act.
-    await this._pointAtFirstLiving();
-    // SR2E p.84: all Dice Pools are full at the first step of the first Combat Turn of an encounter (unless
-    // auto-refresh is off), plus a chase's drivers, passengers and pedestrians; then the chase opens round 1.
-    await this.setFlag("sr2e", "roundTransition", { from: 0, to: 1, seq: this.getFlag("sr2e", "boundarySeq") ?? 0, stage: "refreshing", start: true });
-    return this.advanceRound(0);
   }
 
   /** Configured pool-refresh behaviour: "action" (RAW), "round", or "off". */
@@ -122,7 +178,7 @@ export class SR2ECombat extends Combat {
    * total. Runs as ONE staged, resumable round change (docs/archive/plans/PLAN-vehicles-phase2.md 3.0) on the active GM.
    */
   async nextRound() {
-    if (!game.user.isGM) return gmCall("roundAdvance", { combatId: this.id, from: this.round });
+    if (!game.users.activeGM?.isSelf) return gmCall("roundAdvance", { combatId: this.id, from: this.round });
     return this.advanceRound(this.round);
   }
 
@@ -141,20 +197,40 @@ export class SR2ECombat extends Combat {
     return t ? this.advanceRound(t.from) : null;
   }
 
-  /** @private */
+  /** @private Only the active GM writes a round change (§2b); a failure is reported and stays resumable (§3). */
   async _advance(from) {
-    if (!game.user.isGM) return this;
+    if (!game.users.activeGM?.isSelf) return this;
+    try {
+      return await this._advanceStages(from);
+    } catch (err) {
+      if (err instanceof RoundStopped) return this;
+      const stage = this.getFlag("sr2e", "roundTransition")?.stage ?? "?";
+      console.error(`SR2E | round change stopped at ${stage}`, err);
+      if (game.users.activeGM?.isSelf) {
+        await gmWhisper(`<div class="sr2e-item-card"><strong>Round change stopped at "${foundry.utils.escapeHTML(stage)}"</strong>:
+          ${foundry.utils.escapeHTML(err?.message ?? String(err))}. Pool dice are refused until it finishes. Fix the cause, then use
+          <em>Resume round change</em> in the combat tracker.</div>`).catch(() => {});
+      }
+      return this;
+    }
+  }
+
+  /** @private The stages; `check()` before every write stops a client that lost the right to write (§2b). */
+  async _advanceStages(from) {
+    const check = () => { if (!game.users.activeGM?.isSelf || game.combats.get(this.id) !== this) throw new RoundStopped(); };
     let t = this.getFlag("sr2e", "roundTransition");
     if (t && t.from !== from) return this;
     if (!t) {
       if (this.round !== from) return this;
       t = { from, to: from + 1, seq: (this.getFlag("sr2e", "boundarySeq") ?? 0) + 1,
             stage: "closing" };   // every combat: Phase 0 missiles (R2 p.59), then the chase's close
+      check();
       await this.setFlag("sr2e", "roundTransition", t);
     }
-    const stage = async (next) => { t = { ...t, stage: next }; await this.setFlag("sr2e", "roundTransition", t); };
+    const stage = async (next) => { check(); t = { ...t, stage: next }; await this.setFlag("sr2e", "roundTransition", t); };
 
     if (t.stage === "closing") {
+      check();
       // Phase 0 (R2 p.59): every missile launched this Turn strikes first — before the chase's distances change.
       const m = await missileCloseStage(this, t.from);
       if (!m.done) return this;   // waiting on Missile Attack Tests; each card's roll resumes the round change
@@ -170,12 +246,14 @@ export class SR2ECombat extends Combat {
       await stage("advancing");
     }
     if (t.stage === "advancing") {
+      check();
       await this.unsetFlag("sr2e", "lastActorId");
       // Re-roll ONLY the living: the defeated stay out with null initiative.
       await this._clearDefeatedInitiative();
       // Elementals sustaining spells spend Force at the boundary (SR2E p.142), deduplicated by `seq`, which is
       // stored before the call so a resume reuses it.
       const failures = t.from >= 1 ? await processCombatBoundary(this, t.seq, t.from) : [];
+      check();
       if (this.round !== t.to) {
         await this.update({ round: t.to, turn: null, "flags.sr2e.boundarySeq": t.seq, "flags.sr2e.phaseSeq": nextPhaseSeq(this) });
       }
@@ -185,7 +263,9 @@ export class SR2ECombat extends Combat {
     if (t.stage === "initiative") {
       // A resume rolls only the living still missing this round's roll (SR2ECombatant stamps initRound).
       const missing = livingCombatantIds(this.combatants).filter(id => this.combatants.get(id)?.getFlag("sr2e", "initRound") !== t.to);
+      check();
       if (missing.length) await this.rollInitiative(missing, { updateTurn: false });
+      check();
       const key = `${this.id}:${t.to}`;
       if (!game.messages.some(m => m.getFlag("sr2e", "roundCard") === key)) {
         await ChatMessage.create({ flags: { sr2e: { roundCard: key } }, content: `<div class="sr2e-item-card">
@@ -196,6 +276,7 @@ export class SR2ECombat extends Combat {
       await stage("pointing");
     }
     if (t.stage === "pointing") {
+      check();
       await this._pointAtFirstLiving();
       await stage("refreshing");
     }
@@ -205,12 +286,17 @@ export class SR2ECombat extends Combat {
       const mode = this._poolRefreshMode();
       const actors = t.start ? (mode === "off" ? [] : this._combatantActors())
         : mode === "round" ? this._combatantActors() : mode === "action" ? [this.combatant?.actor].filter(Boolean) : [];
-      if (!await this._refreshWithReceipt(actors, t.to)) return this;   // a player's client is refreshing; it resumes us
+      check();
+      const waiting = await this._refreshWithReceipt(actors, t.to, check);
+      if (waiting.length) { this._armRoundRetry(t.to, waiting); return this; }   // a player's client is refreshing; it resumes us
+      clearRoundRetry(this.id);
       await stage(hasChase(this) ? "opening" : "done");
     }
     if (t.stage === "opening") {
+      check();
       await chaseOpenStage(this, t.to);
     }
+    check();
     await this.unsetFlag("sr2e", "roundTransition");
     return this;
   }
@@ -227,18 +313,52 @@ export class SR2ECombat extends Combat {
    * through its pool writer. True when every one carries the receipt; false while a player's client still owes one.
    * @private
    */
-  async _refreshWithReceipt(actors, to) {
+  async _refreshWithReceipt(actors, to, check = () => {}) {
     const receipt = `${this.id}:${to}`;
     const all = new Map(actors.map(a => [a.uuid, a]));
     for (const uuid of chaseUnion(chaseOf(this))) {
       const a = fromUuidSync(uuid);
       if (a) all.set(a.uuid, a);
     }
-    let done = true;
+    const waiting = [];
     for (const actor of all.values()) {
-      if (!await requestRefresh(actor, receipt, this.id)) done = false;
+      check();   // each request may write (a GM-written actor): re-check the right to write after every await
+      if (!await requestRefresh(actor, receipt, this.id)) waiting.push(actor);
     }
-    return done;
+    return waiting;   // the actors whose writer hasn't refreshed yet (empty = done)
+  }
+
+  /**
+   * Re-send the refreshes in `to`'s round change after ROUND_RETRY.ms if it is still waiting (§2). One timer per
+   * combat, replaced, never stacked; each callback re-checks everything, so a stale one does nothing.
+   */
+  _armRoundRetry(to, waiting) {
+    const prev = retries.get(this.id);
+    if (prev?.timer) clearTimeout(prev.timer);
+    const same = prev?.to === to;
+    const rec = { to, n: same ? prev.n : 0, timer: null, carded: same && prev.carded };
+    retries.set(this.id, rec);
+    const who = waiting.map(a => `${playerWriterOf(a)?.name ?? "the GM"} (${a.name})`).join(", ");
+    if (rec.n >= ROUND_RETRY.max) {
+      if (!rec.carded) {
+        rec.carded = true;
+        gmWhisper(`<div class="sr2e-item-card"><strong>Round change waiting</strong> for ${foundry.utils.escapeHTML(who)} to
+          refresh Dice Pools. Pool dice are refused until then. That player should reload, or use <em>Resume round
+          change</em> in the combat tracker.</div>`).catch(() => {});
+      }
+      return;
+    }
+    rec.timer = setTimeout(() => {
+      if (retries.get(this.id) !== rec) return;
+      rec.timer = null;
+      const t = this.getFlag("sr2e", "roundTransition");
+      if (!game.users.activeGM?.isSelf || game.combats.get(this.id) !== this || t?.stage !== "refreshing" || t.to !== to) {
+        return clearRoundRetry(this.id);
+      }
+      rec.n += 1;
+      console.warn(`SR2E | round change ${this.id}:${to}: no pool-refresh answer from ${who}; re-sending (${rec.n}/${ROUND_RETRY.max})`);
+      this.resumeRound();
+    }, ROUND_RETRY.ms);
   }
 
   /**

@@ -14278,6 +14278,106 @@ function stubWorldSettings(keys) {
           await combat.unsetFlag("sr2e", "roundTransition");
           assert.isTrue(threw);
         });
+        // docs/archive/plans/PLAN-round-refresh-retry.md: a round change can't stay stuck silently.
+        const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+        const C = () => import("../documents/combat.mjs");
+        it("an unanswered refresh is re-sent 5 times, then ONE GM card; it finishes once the answer comes", async function () {
+          this.timeout(15000);
+          const { refreshSeam, poolLockMessage } = await mods();
+          const { ROUND_RETRY, roundRetryCount } = await C();
+          const ms = ROUND_RETRY.ms;
+          const a = await driver("Quench Retry A");
+          const combat = await Combat.create({ scene: null, active: false }); combats.push(combat);
+          await combat.createEmbeddedDocuments("Combatant", [{ actorId: a.id }]);
+          const n0 = game.messages.size;
+          const emit = game.socket.emit, sent = [];
+          try {
+            ROUND_RETRY.ms = 50; refreshSeam.writer = { id: "QUENCHWRITER0001" };
+            // The real request path runs; the stand-in writer never answers.
+            game.socket.emit = function (ch, data, ...rest) {
+              if (ch === "system.sr2e" && data?.to === "QUENCHWRITER0001") return void sent.push(data);
+              return emit.call(this, ch, data, ...rest);
+            };
+            // start: every combatant refreshes (in "action" mode a non-start turn refreshes only the current combatant).
+            await combat.setFlag("sr2e", "roundTransition", { from: 1, to: 2, seq: 1, stage: "refreshing", start: true });
+            assert.match(poolLockMessage(a), /\(refreshing\)/, "the refusal names the stage");
+            await combat.resumeRound();
+            await sleep(1200);
+            assert.equal(roundRetryCount(combat.id), 5, "five resends, then it stops");
+            assert.equal(sent.filter(d => d.type === "chaseWriter" && d.op === "refresh" && d.actorUuid === a.uuid).length, 6, "the first request + 5 resends reached the writer");
+            // §4: the GM sees Resume in the tracker for this ordinary (non-chase) combat.
+            const viewed = ui.combat.viewed;
+            ui.combat.viewed = combat; await ui.combat.render(true);
+            assert.ok(ui.combat.element?.querySelector(".sr2e-round-resume"), "Resume round change is in the tracker");
+            ui.combat.viewed = viewed;
+            const cards = game.messages.contents.slice(n0).filter(m => /Round change waiting/.test(m.content));
+            assert.equal(cards.length, 1, "exactly one GM card");
+            assert.isTrue(cards[0].whisper.length > 0, "whispered to the GM");
+            assert.equal(combat.getFlag("sr2e", "roundTransition")?.stage, "refreshing", "still resumable");
+            refreshSeam.writer = null;   // the writer is gone: the GM writes the pools, as when a player leaves
+            await combat.resumeRound();
+            assert.isUndefined(combat.getFlag("sr2e", "roundTransition"), "the answer finishes the round change");
+            assert.equal(roundRetryCount(combat.id), 0, "and clears the retry");
+          } finally { ROUND_RETRY.ms = ms; refreshSeam.writer = null; game.socket.emit = emit; }
+        });
+        it("deleting a combat mid-wait drops its retry timer", async function () {
+          this.timeout(10000);
+          const { refreshSeam } = await mods();
+          const { ROUND_RETRY, roundRetryCount } = await C();
+          const ms = ROUND_RETRY.ms;
+          const a = await driver("Quench Retry Del");
+          const combat = await Combat.create({ scene: null, active: false });
+          await combat.createEmbeddedDocuments("Combatant", [{ actorId: a.id }]);
+          const emit = game.socket.emit;
+          try {
+            ROUND_RETRY.ms = 200; refreshSeam.writer = { id: "QUENCHWRITER0001" };
+            game.socket.emit = function (ch, data, ...rest) { return data?.to === "QUENCHWRITER0001" ? undefined : emit.call(this, ch, data, ...rest); };
+            await combat.setFlag("sr2e", "roundTransition", { from: 1, to: 2, seq: 1, stage: "refreshing", start: true });
+            await combat.resumeRound();
+            const id = combat.id;
+            await sleep(300);
+            assert.isAbove(roundRetryCount(id), 0, "a resend happened before the delete");
+            await combat.delete();
+            await sleep(600);
+            assert.equal(roundRetryCount(id), 0, "no resends after deletion");
+          } finally { ROUND_RETRY.ms = ms; refreshSeam.writer = null; game.socket.emit = emit; }
+        });
+        it("a start cut off before its opening is finished; a combat started before 0.184.1 is left alone", async () => {
+          const a = await driver("Quench Start Cut");
+          const cut = await Combat.create({ scene: null, active: false }); combats.push(cut);
+          await cut.createEmbeddedDocuments("Combatant", [{ actorId: a.id }]);
+          await cut.update({ round: 1, turn: 0, "flags.sr2e.starting": true });   // started, never opened
+          assert.isTrue(cut.startPending);
+          await cut.startCombat();
+          assert.isTrue(cut.getFlag("sr2e", "opened"), "the start finishes");
+          assert.isUndefined(cut.getFlag("sr2e", "roundTransition"));
+          assert.equal(cut.round, 1);
+          const old = await Combat.create({ scene: null, active: false }); combats.push(old);
+          await old.createEmbeddedDocuments("Combatant", [{ actorId: a.id }]);
+          await old.update({ round: 3, turn: 0 });   // legacy: started, neither flag
+          await old.startCombat();
+          assert.equal(old.round, 3, "not re-opened");
+          assert.isUndefined(old.getFlag("sr2e", "opened"));
+        });
+        it("a stage that throws posts a GM card and stays resumable", async function () {
+          this.timeout(10000);
+          const a = await driver("Quench Retry Throw");
+          const combat = await Combat.create({ scene: null, active: false }); combats.push(combat);
+          await combat.createEmbeddedDocuments("Combatant", [{ actorId: a.id }]);
+          await combat.update({ round: 2, turn: null });
+          const n0 = game.messages.size;
+          combat.rollInitiative = async () => { throw new Error("Quench initiative failure"); };
+          try {
+            await combat.setFlag("sr2e", "roundTransition", { from: 1, to: 2, seq: 1, stage: "initiative" });
+            await combat.resumeRound();
+            const card = game.messages.contents.slice(n0).find(m => /Round change stopped/.test(m.content));
+            assert.ok(card, "the GM is told");
+            assert.match(card.content, /Quench initiative failure/);
+            assert.equal(combat.getFlag("sr2e", "roundTransition")?.stage, "initiative", "the flag stays, resumable");
+          } finally { delete combat.rollInitiative; }
+          await combat.resumeRound();
+          assert.isUndefined(combat.getFlag("sr2e", "roundTransition"), "Resume finishes it once the cause is gone");
+        });
       });
 
       describe("Vehicles and magic (R2 p.53–55)", () => {

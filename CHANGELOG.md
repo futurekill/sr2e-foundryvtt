@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.184.1 — 2026-12-18
+
+### Fixed
+- **A Combat Turn change can no longer stay stuck silently**, refusing every pool-dice roll with "The Combat Turn is
+  changing" for the whole turn (reported in play). When a player's client doesn't answer the GM's pool refresh,
+  the GM's client asks again every 4 seconds, up to 5 times, then whispers the GM which player it is waiting for.
+  A step that fails is reported to the GM too, and stays resumable.
+- Only the active GM runs a Combat Turn change: another GM's **Next Round** or **Begin Combat** is handed to it.
+
+### Added
+- A **Resume round change** button at the top of the combat tracker (GM only) whenever a Combat Turn change is
+  unfinished, in any encounter; a GM loading the world is told about any such encounter.
+- The refusal message names the waiting step, and the browser console logs which encounter holds the lock.
+
 ## 0.184.0 — 2026-12-18
 
 ### Added
