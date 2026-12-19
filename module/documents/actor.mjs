@@ -3366,7 +3366,7 @@ export class SR2EActor extends Actor {
       monitorLabel = RL("MonitorIC");
       applyDamage = async (boxes) => {
         const cm = this.system.conditionMonitor;
-        const max = (this.system.rating ?? 1) * 2;
+        const max = 10;   // ten boxes crash IC under both rulesets (core p.179, VR2.0 p.123)
         await this.update({ "system.conditionMonitor.value": Math.min(cm.value + boxes, max) });
         return Math.min(cm.value + boxes, max) >= max;
       };

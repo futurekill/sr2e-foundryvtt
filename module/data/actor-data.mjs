@@ -2655,7 +2655,7 @@ export class ICData extends SR2EDataModel {
     } else {
       // Active/passive alerts boost all IC ratings by +50% (SR2E p.168).
       this.effectiveRating = alertAdjustedRating(this.rating, this.alert);
-      this.conditionMonitor.max = this.rating * 2;
+      this.conditionMonitor.max = 10;   // "ten boxes" crash IC (p.179); was Rating × 2, which no page prints
       // Reaction Time = Security-Code base + (effective) Rating, then 1D6 (p.169).
       this.initiative.base = icReactionBase(this.securityCode) + this.effectiveRating;
       this.initiative.dice = 1;

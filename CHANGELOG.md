@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.183.2 — 2026-12-18
+
+### Fixed
+- **IC crash at ten boxes under the core rules** (p.179: "ten boxes" crash a persona or IC). The IC's Condition
+  Monitor was Rating × 2, which no page prints, so a Rating 3 IC crashed after six boxes.
+
 ## 0.183.1 — 2026-12-14
 
 ### Fixed

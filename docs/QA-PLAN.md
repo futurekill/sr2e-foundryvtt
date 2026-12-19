@@ -381,6 +381,7 @@ and any **red console errors**. File them wherever the group tracks issues
 - [ ] **Host actor:** set Security Code + System Rating → readout shows successes-to-breach (Blue1/Green2/Orange3/Red4).
 - [ ] **System Operation** (decker) → Computer test vs System Rating, beat the code; retries +2 TN; tally advances; **alert** escalates none→passive→active on the 1D6 roll.
 - [ ] **IC:** Reaction Time = node-code base (Green5/Orange7/Red9) + Rating + 1d6 (also in the combat tracker); **alert** raises ratings +50%.
+- [ ] **IC monitor (0.183.2):** any IC's sheet shows **/ 10** (not Rating × 2); a Rating 3 IC crashes at 10 boxes (p.179).
 - [ ] **IC ↔ Host link:** set "Defends Host" → the IC's Code/alert sync from the host live; change the host's alert and the IC follows.
 - [ ] **IC perception** ("Detect Intruder"): IC Rating vs target Masking; a success raises the alert.
 - [ ] **IC deploy on active alert:** push a host to Active → GM whisper lists the defending IC (and adds their scene tokens to combat if a combat is running).

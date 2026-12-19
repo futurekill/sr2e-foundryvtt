@@ -1,0 +1,16 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "css/sr2e-skins.css"
+        ],
+        "createdAt": "2026-12-03T21:36:21.838Z"
+      }
+    ]
+  }
+}

@@ -12532,7 +12532,7 @@ function stubWorldSettings(keys) {
           const n = game.messages.size;
           await withFaces(Array(20).fill(1), () => ic.rollMatrixResistance(c));
           await wait(300); since(n);
-          assert.equal(ic.system.conditionMonitor.value, 6, "capped at the core Rating × 2, not 10");
+          assert.equal(ic.system.conditionMonitor.value, 10, "5 + 6 boxes, capped at ten (core p.179)");
         });
 
         it("a decker's attack rolls with an attack TN context", async function () {
