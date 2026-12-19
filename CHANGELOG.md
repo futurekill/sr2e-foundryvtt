@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- Rechecked on Foundry v14 (14.369) with Calendaria 1.4.13, 3ds-atlas 1.7.7 and Token Magic FX 0.8.4: no system change
+  was needed. Three Quench tests that assumed v13 behaviour now run on both. The wiki has a "Moving to Foundry v14" guide.
+
 ## 0.184.1 — 2026-12-18
 
 ### Fixed

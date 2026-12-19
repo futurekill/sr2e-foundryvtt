@@ -1,7 +1,7 @@
 /**
  * Optional Calendaria integration (docs/archive/plans/PLAN-addiction.md, "Optional Calendaria
  * integration"). A soft dependency: nothing here runs, and nothing imports
- * Calendaria, unless the module is active. Probed against Calendaria 1.0.17:
+ * Calendaria, unless the module is active. Probed against Calendaria 1.0.17 (Foundry 13) and 1.4.13 (Foundry 14):
  * `CALENDARIA.api` — createNote / updateNote / deleteNote / getNote,
  * timestampToDate / formatDate; its timestamps ARE Foundry world time.
  */

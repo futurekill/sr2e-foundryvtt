@@ -201,8 +201,8 @@ This project uses GitHub Actions for automated releases:
 
 ## Compatibility
 
-- **FoundryVTT Version:** V13 minimum, verified on V14. On V14, **Open on phone** needs a
-  separate Foundry user for the phone (V14 won't serve the system's own sign-in page).
+- **FoundryVTT Version:** V13 minimum, verified on V14. See
+  [Moving to Foundry v14](https://github.com/futurekill/sr2e-foundryvtt/wiki/Installing-the-System-and-Modules#moving-to-foundry-v14).
 - **Browser:** Any modern browser supported by FoundryVTT
 
 ## Project Structure

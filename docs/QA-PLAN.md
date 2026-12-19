@@ -1,6 +1,6 @@
 # SR2E System — QA Test Plan
 
-A checklist for play-testing the Shadowrun 2nd Edition system in Foundry V13.
+A checklist for play-testing the Shadowrun 2nd Edition system in Foundry V13 or V14.
 Split the sections among testers; mark each case **PASS / FAIL / N/A** and note
 anything weird (screenshot + the browser console, F12, helps a lot).
 
@@ -495,6 +495,11 @@ Setting **VR2.0 utility options** on (world, reload), Matrix ruleset VR2.0.
 - [ ] On v14: a grenade blast, a shotgun spread, an area spell, Poltergeist, Ice Sheet and a ritual area each appear as a Region of the right shape; a player's own area is theirs to move or delete.
 - [ ] "Clear blast areas" and the "Clear Templates (this scene)" macro remove them; on v13 the same actions still clear Measured Templates.
 - [ ] A world with old templates opened on v14: smoke still raises the visibility TN; Ice Sheet still triggers its crossing card.
+
+## 10d. A world moved to Foundry v14
+- [x] On 14.369 with Calendaria 1.4.13 + 3ds-atlas (2026-12-19): all `sr2e.**` Quench, all 97 packs, 34 scenes, both Adventures, the healing note, Token Magic effects.
+- [ ] Repeat on 14.371 or later before the table moves.
+- [ ] After a world's migration every module is off: turn them back on, 3ds-atlas included, or Calendaria stops at load ("ATLAS is not defined").
 
 ## 11. Vehicles & rigging (core rules: docs/archive/plans/PLAN-vehicles-phase2.md Part 1; Quench `sr2e.vehicle-play`)
 - [ ] Vehicle sheet: handling/speed/body/armor/condition; Vehicles tab shows cruising speed with km/h.

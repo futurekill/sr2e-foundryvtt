@@ -13571,7 +13571,7 @@ function stubWorldSettings(keys) {
       after(async function () {
         this.timeout(30000);
         CONFIG.Dice.randomUniform = rand;
-        delete game.combats.viewed; delete game.combats.active;   // the instance overrides below
+        delete game.combats.viewed; delete game.combats.active; delete game.combat;   // the instance overrides below
         if (combat) { try { await combat.delete(); } catch (e) {} }
         for (const m of msgs) { try { await m.delete(); } catch (e) {} }
         for (const a of made) { try { await a.delete(); } catch (e) {} }
@@ -13582,6 +13582,7 @@ function stubWorldSettings(keys) {
         if (!combat) {
           combat = await Combat.create({ scene: null, active: false });
           for (const k of ["viewed", "active"]) Object.defineProperty(game.combats, k, { configurable: true, get: () => combat });
+          Object.defineProperty(game, "combat", { configurable: true, get: () => combat });   // v14 reads the tracker, not the collection
         }
         await combat.update({ round: 1, turn: 0 });
         assert.equal(game.combat?.id, combat.id);
@@ -19255,16 +19256,18 @@ function stubWorldSettings(keys) {
       const sheetInput = (a) => a.sheet.element.querySelector('input[name="system.essence.value"]');
       const change = async (a, v) => { const i = sheetInput(a); i.value = v; i.dispatchEvent(new Event("change", { bubbles: true })); await wait(500); };
 
-      it("strict validation accepts 0, 7, 7.5, 12 and 20 (value and max independently); −1 is clamped or rejected", () => {
+      it("strict validation accepts 0, 7, 7.5, 12 and 20 (value and max independently); −1 is clamped or rejected", async () => {
         for (const [v, m] of [[0, 0], [7, 7], [7.5, 6], [12, 12], [6, 20], [20, 6]]) {
           const a = new Actor.implementation(src(v, m), { strict: true });
           assert.equal(a.system.essence.value, v, `value ${v}`);
           assert.equal(a._source.system.essence.max, m, `max ${m}`);
         }
-        // Below the floor: construction clamps to 0, a strict change is rejected.
+        // Below the floor: construction clamps to 0; a saved change is rejected (v13) or clamped (v14).
         const z = new Actor.implementation(src(-1), { strict: true });
         assert.equal(z.system.essence.value, 0);
-        assert.throws(() => z.validate({ changes: { system: { essence: { value: -1 } } }, strict: true, fallback: false }));
+        const a = await Actor.create(src(7)); made.push(a);
+        try { await a.update({ "system.essence.value": -1 }); } catch (e) { /* v13 */ }
+        assert.include([7, 0], a._source.system.essence.value, "−1 is never stored");
       });
 
       it("a stored Essence 7 survives both load paths (fromSource and strict construction)", () => {
